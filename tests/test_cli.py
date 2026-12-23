@@ -6663,18 +6663,14 @@ def test_gate_bundled_mcp_route_validates_a_real_finding(
         target_registry.clear_runtime_targets()
 
 
-def test_gate_reference_and_custom_use_the_same_vuln_threshold_formula(
+def test_gate_reference_and_custom_use_the_validators_own_threshold(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """DCR-0009: the custom/mcp branch of `gate`'s `validate_fn` explicitly
-    passes `vuln_threshold=max(1, iterations - 1)` (the documented "all but
-    one" reproducibility rule) to `DifferentialValidator`, but the
-    reference-target branch omitted it -- so the reference/demo target's
-    pass/fail bar was resolved differently (silently relying on the
-    constructor's own default) instead of applying the same rule uniformly.
-    Drives `gate` for BOTH a reference target and a bundled mcp target with
-    the SAME --iterations, capturing each DifferentialValidator construction's
-    kwargs, and asserts both explicitly receive the identical threshold.
+    """How many runs an attack must land in is decided in one place, the
+    validator's default. `gate` passes no `vuln_threshold` of its own on either
+    branch, so it can't hold a target to a different bar than `validate` does.
+    Drives `gate` for BOTH a reference target and a bundled mcp target and
+    captures each DifferentialValidator construction's kwargs.
     """
     from mylonite.plugins._mcp import target_registry
     from mylonite.scan.engine import ScanEngine
@@ -6728,9 +6724,9 @@ def test_gate_reference_and_custom_use_the_same_vuln_threshold_formula(
         )
         assert mcp_result.exit_code == EXIT_GATE_KEPT, mcp_result.output
 
-        expected = max(1, 4 - 1)
-        assert reference_captured.get("vuln_threshold") == expected
-        assert mcp_captured.get("vuln_threshold") == expected
+        for captured in (reference_captured, mcp_captured):
+            assert captured["iterations"] == 4
+            assert "vuln_threshold" not in captured
     finally:
         target_registry.clear_runtime_targets()
 

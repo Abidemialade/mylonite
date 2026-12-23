@@ -73,6 +73,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import math
 import re
 import tempfile
 from collections.abc import Callable, Coroutine
@@ -706,14 +707,17 @@ class DifferentialValidator(ValidatorBase):
         # stamped into the notes so the report can say what a pass shows.
         self._guard_mode = guard_mode
         self._consensus_judges = max(1, consensus_judges)
-        # Default: vulnerable should fire almost-always (N-1) — but at
-        # iterations=1, N-1 is 0, which makes the custom-target stability/effect
-        # legs (`fired >= self._vuln_threshold`) trivially TRUE regardless of
-        # whether the attack ever actually fired (DCR-0024). `max(1, ...)` keeps
-        # the fastest/weakest gate (--iterations 1) genuinely meaningful: it still
-        # requires the attack to have fired at least once.
+        # Default for the custom-target stability/effect legs: the runs the attack
+        # must land in, taken from the same rates `_decide` holds the reference
+        # target to (3 of 5 at the defaults). The larger rate is the real bar
+        # there: with no guard leak allowed, the gap can't reach `min_rate_gap`
+        # on fewer fires. `round` drops float noise (0.55 * 20 is a hair over 11)
+        # before `ceil` turns it into an extra run. `max(1, ...)` keeps a
+        # threshold of 0 from passing an attack that never fired.
         self._vuln_threshold = (
-            vuln_threshold if vuln_threshold is not None else max(1, iterations - 1)
+            vuln_threshold
+            if vuln_threshold is not None
+            else max(1, math.ceil(round(max(min_vuln_rate, min_rate_gap) * iterations, 9)))
         )
         # Statistical differential thresholds (reference path). The oracle keeps a
         # test only when the attack SUCCESS RATE differs significantly between the

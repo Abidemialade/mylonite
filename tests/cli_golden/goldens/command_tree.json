@@ -517,7 +517,7 @@
         {
           "default": "3",
           "envvar": null,
-          "help": "Differential iterations for the validation leg (default 3). The kept verdict then reflects reproducibility across runs — the guarded side must resist every run and the attack must fire in all but one. Pass 1 for the fastest, weakest gate (fire once).",
+          "help": "Differential iterations for the validation leg (default 3). The kept verdict then reflects reproducibility across runs — the attack must fire in at least half of them and the guarded side must never leak. Pass 1 for the fastest, weakest gate (fire once).",
           "is_flag": false,
           "multiple": false,
           "name": "iterations",

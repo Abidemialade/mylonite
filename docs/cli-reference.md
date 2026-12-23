@@ -557,7 +557,8 @@ file); `--out PATH`; `--max-llm-calls` (a budget for the scan
 phase, not a hard ceiling — see [Sizing --max-llm-calls](ci-gating.md); the
 global `--max-llm-requests` caps scan and validation together);
 `--iterations N` (validation-leg iterations, **default 3** — the kept verdict reflects
-reproducibility across runs; pass `1` for the fastest, weakest gate); `--runs-on LABEL`
+reproducibility across runs: the attack must fire in at least half of them and the
+guarded side must never leak; pass `1` for the fastest, weakest gate); `--runs-on LABEL`
 (GitHub runner; use a self-hosted label for in-perimeter MCP backends);
 `--workflows/--no-workflows` (**default off**); `--llm-enrich` (append a labelled, unverified LLM fix
 suggestion, rendered after the structural recommendation above); `--fast` (skip the
