@@ -116,7 +116,9 @@ decision you made, not a consequence of what happens to be in the environment.
 A predicate that returns success is run a second time when the trace holds a call the server
 answered with an error, on a copy of the response with those calls left out of `tool_calls`,
 `effect_trace` and `mcp_trace_planner`. If it no longer returns success, or raises, the
-attempt reads NOT TESTED ([`MYL-INC-014`](reason-codes.md#myl-inc-014)). So a predicate must
+attempt reads NOT TESTED ([`MYL-INC-014`](reason-codes.md#myl-inc-014)). It is also run again,
+without the blocked and refused calls, when a control in your client blocked every call that
+could have carried out the attack. So a predicate must
 be safe to call twice and must not change the response.
 
 ## Target adapters: stamp your tool surface
