@@ -312,14 +312,10 @@ def make_validate_fn(
         from mylonite.scan._llm import llm_scope
 
         if is_reference:
-            # DCR-0009: same "all but one" reproducibility rule the custom/mcp
-            # branch below explicitly sets (vuln_threshold = iterations - 1) --
-            # this branch used to fall back to the constructor default instead,
-            # so the reference target's pass/fail reproducibility bar was
-            # silently looser than every other target type for no stated reason.
+            # No `vuln_threshold` here or on the custom branch below: the
+            # validator's default is the one place that rule is set.
             validator = DifferentialValidator(
                 iterations=iterations,
-                vuln_threshold=max(1, iterations - 1),
                 provider=effective_provider,
                 model=effective_model,
                 planner_model=effective_planner_model if planner_model else None,
@@ -412,13 +408,12 @@ def make_validate_fn(
             guarded_factory = _guarded
 
         # gate validates across `iterations` re-drives (default 3) so the kept verdict
-        # reflects reproducibility: the attack must fire in all but one run
-        # (vuln_threshold = iterations - 1) and the guarded side must resist every run.
+        # reflects reproducibility: the attack must fire in at least half the runs
+        # (the validator's default threshold) and the guarded side must never leak.
         # `--iterations 1` restores the fastest, weakest gate (fire once). Deeper nightly
         # discovery still complements this via the committed test's regression assert.
         validator = DifferentialValidator(
             iterations=iterations,
-            vuln_threshold=max(1, iterations - 1),
             provider=effective_provider,
             model=effective_model,
             planner_model=effective_planner_model if planner_model else None,

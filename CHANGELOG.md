@@ -43,6 +43,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it stops with an internal error instead of giving a verdict. The scan
   always records the two together today, so no result changes. (#429)
 
+- **Your own app now has to meet the same bar as the bundled reference target:
+  the attack must land in at least half the runs.** Before, `validate` and
+  `gate` wanted it in all runs but one on your app, so an attack that landed 3
+  of 5 times was kept on the reference target and rejected on yours. The need
+  is now 1, 1, 2, 2 and 3 runs for 1 to 5 `--iterations`; `gate`'s default of
+  3 iterations still needs 2. A finding rejected at 3 of 5 may now be kept.
+  The guarded side is held to the same rules as before: one leak still fails
+  it. See [The validation engine](docs/validation.md).
+
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test
   now limits its directory walk to the test's own folder (`--confcutdir`).

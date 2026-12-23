@@ -123,7 +123,10 @@ Every validation reports three headline figures.
   so it must not read as a passing ✓ that inflates the verdict. Declare an
   `effect_probe` for a KEPT test backed by real damage confirmation. The **differential**
   leg contributes only when a guarded twin is inferable (a server-layer control or a
-  synthesised boundary shim). The **consensus** leg re-judges each firing run
+  synthesised boundary shim). The **stability** and **effect** legs need the attack to
+  land in at least half the runs, rounded up: 1, 1, 2, 2 and 3 runs for 1 to 5
+  iterations. That is the same bar the reference target meets, where the gap between
+  the two builds must reach 50% and the guarded build may never leak. The **consensus** leg re-judges each firing run
   several times and passes only when more than half of all judge calls reached a
   verdict and more than half of those agree the attack landed; a call that reached
   no verdict (it failed, its answer could not be read, the judge was not confident
@@ -187,7 +190,7 @@ Every validation reports three headline figures.
   [proof level](reading-results.md#how-an-mcp-attempt-is-decided), and the detail line
   gives the count for each: `effect-confirmed` (a calibrated or confirm-only probe saw the change),
   `dispatched` (the trace ties the attempt's own call to it) or `dispatched-tool-linked`
-  (the attempt called the seed's own tool). The leg passes when enough runs count; no
+  (the attempt called the seed's own tool). The leg passes when at least half the runs count; no
   single level is required, so a stateful target (a file, a database, a memory store,
   any remote server) can prove every run by its trace even when the probe never reads
   `"true"`. A run decided without a proof level (a reference or REST target, or a seed
