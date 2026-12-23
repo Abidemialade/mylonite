@@ -281,6 +281,13 @@ def test_a_token_link_beats_an_earlier_tool_name_link() -> None:
     )
 
 
+def test_a_handle_link_beats_an_earlier_tool_name_link() -> None:
+    trace = [_entry("export_report"), _entry("close_issue", args={"id": "seed-42"})]
+    assert link_for(trace, seed_handle="seed-42", seed_tool_name="export_report").kind == (
+        "handle-linked"
+    )
+
+
 def test_dispatched_tools_lists_only_calls_that_reached_the_server() -> None:
     trace = [
         _entry("send_email", blocked_by="confirm"),
