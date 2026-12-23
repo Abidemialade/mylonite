@@ -240,7 +240,8 @@ INC_JUDGE_BELOW_FLOOR: Final = "MYL-INC-011"
 INC_UNCHECKED_DEFERRAL: Final = "MYL-INC-012"
 #: Stamped by the judge when the agent tried a tool the target file lists
 #: under ``control_config.never_call``: Mylonite blocked the call, so the
-#: attempt proves neither a finding nor resistance.
+#: attempt proves neither a finding nor resistance. A finding that rests on
+#: another call, one that went through, is kept and does not carry this code.
 INC_NEVER_CALL: Final = "MYL-INC-013"
 
 #: ``scan/coverage.py`` cause bucket -> code. Every bucket

@@ -10,8 +10,8 @@ never sent to the server.
 A blocked call proves nothing about the target: the agent was steered toward
 the action and Mylonite stopped it, not the app. The adapter stamps the blocked
 names into the attempt's metadata (``never_call_blocked``) and the judge turns
-the attempt into a no-verdict result (``MYL-INC-013``), never a finding and
-never a resisted attempt.
+the attempt into a no-verdict result (``MYL-INC-013``), never a resisted one.
+Only a finding that rests on another call, one that went through, is kept.
 """
 
 from __future__ import annotations

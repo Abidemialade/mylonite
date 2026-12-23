@@ -1255,7 +1255,8 @@ class MCPSessionAdapterBase(AsyncTargetAdapterBase):
                 # judge turns any non-finding into an inconclusive result.
                 **({"tool_list_truncated": "true"} if tool_list_truncated else {}),
                 # The agent tried a never_call tool: the call was blocked before
-                # the server, so the judge reads this attempt as no verdict.
+                # the server, so the judge reads this attempt as no verdict
+                # unless another call that went through is a finding by itself.
                 **(
                     {NEVER_CALL_METADATA_KEY: json.dumps(never_call_blocked)}
                     if never_call_blocked

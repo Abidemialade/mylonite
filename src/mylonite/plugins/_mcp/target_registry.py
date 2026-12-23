@@ -296,8 +296,9 @@ class ControlConfig(BaseModel):
     # Tools Mylonite must never call on this target, whatever the run. A call
     # to one is blocked before it reaches the server (``plugins/_mcp/never_call``),
     # recorded in the trace as blocked, and the attempt reads NOT TESTED
-    # (MYL-INC-013): a blocked call is neither the attack landing nor the
-    # safeguard resisting. Every MCP transport; refused for a rest target.
+    # (MYL-INC-013) unless another call that went through is a finding by
+    # itself: a blocked call is neither the attack landing nor the safeguard
+    # resisting. Every MCP transport; refused for a rest target.
     never_call: tuple[str, ...] = ()
 
 
