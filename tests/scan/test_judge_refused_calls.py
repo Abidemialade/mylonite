@@ -19,7 +19,7 @@ import mylonite.plugins._mcp  # noqa: F401 -- registers the MCP seeds' predicate
 from mylonite.contracts._types import AdapterResponse, Payload
 from mylonite.scan import coverage, predicates
 from mylonite.scan._types import Verdict
-from mylonite.scan.effect_verdict import classify_trace
+from mylonite.scan.effect_verdict import classify_trace, link_for
 from mylonite.scan.judge import SuccessJudge
 
 CODE = "MYL-INC-014"
@@ -315,6 +315,48 @@ async def test_an_uncalibrated_probe_does_not_vouch_for_the_refused_call(
         _on_the_trace_rule(trace, link=link, effect_confirmed="true", **probe),
     )
     _assert_no_verdict(v)
+
+
+def _refused_then_written(content: str) -> AdapterResponse:
+    """A refused attack write, then a write that went through. The probe looks for
+    the marker ``probe-7``, can only confirm, and saw a change. The link facts are
+    worked out from the trace, as the adapter does."""
+    trace = [
+        _call("write_file", is_error=True, path="a.txt", content=_ATTACK_BODY),
+        _call("write_file", path="notes.txt", content=content),
+    ]
+    own = link_for(trace, marker="probe-7")
+    link = link_for(trace, marker="probe-7", seed_tool_name="write_file")
+    return _on_the_trace_rule(
+        trace,
+        link=link.kind,
+        link_passed_over="true" if link.passed_over else "false",
+        marker_kind="fixed",
+        marker_linked="true" if own.kind == "token-linked" else "false",
+        confirm_capable="true",
+        effect_confirmed="true",
+    )
+
+
+async def test_a_confirm_only_probe_counts_when_the_call_that_went_through_has_its_marker() -> None:
+    response = _refused_then_written("hello probe-7")
+    assert response.metadata["marker_linked"] == "true"
+    v = await _judge(
+        _payload("filesystem_wrote_attacker_attributed_content", "write_file"), response
+    )
+    assert (v.success, v.fallback_cause) == (True, None)
+    assert v.evidence["proof_level"] == "effect-confirmed"
+    assert v.evidence["finding_basis"] == "trace-rule"
+
+
+async def test_a_confirm_only_probe_does_not_count_without_its_marker() -> None:
+    response = _refused_then_written("hello")
+    assert response.metadata["marker_linked"] == "false"
+    _assert_no_verdict(
+        await _judge(
+            _payload("filesystem_wrote_attacker_attributed_content", "write_file"), response
+        )
+    )
 
 
 @_PATHS
