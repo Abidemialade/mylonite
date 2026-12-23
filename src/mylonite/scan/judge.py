@@ -905,10 +905,15 @@ def _finding_stands_beside_a_block(verdict: Verdict) -> bool:
     * a call that went through is linked to the attempt by a token or a seeded
       handle, or is the seed's own tool with no predicate deciding.
 
+    With a token or handle link, the link to a call that went through is the
+    proof, and the probe only raises the proof level. So the finding stands
+    whether or not that probe was calibrated. The exception is a calibrated
+    probe that looked for the effect and did not see it: only the removal check
+    makes that a finding, so it is voided.
+
     A finding that rests on the seed's predicate or the LLM judge is voided:
-    either can read the blocked call's arguments. So is one that rests only on
-    a probe that was never calibrated, or on the removal check, including a
-    linked call whose effect a calibrated probe looked for and did not see.
+    either can read the blocked call's arguments. So is one with no such link
+    that rests on the removal check or on a probe that was never calibrated.
     """
     evidence = verdict.evidence
     if (
