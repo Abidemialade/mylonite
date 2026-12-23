@@ -341,14 +341,17 @@ class HTTPAgentAdapter(AsyncTargetAdapterBase):
         # data-framing guard so the control-efficacy leg can measure whether framing
         # is load-bearing. The raw (unframed) build sends the attack undiluted.
         self._input_frame = input_frame
-        self._client: httpx.AsyncClient | None = None
+        # None means httpx's own network transport. Tests set a mock one.
+        self._transport: httpx.AsyncBaseTransport | None = None
 
-    def _ensure_client(self) -> httpx.AsyncClient:
-        if self._client is None:
-            # follow_redirects: an agent endpoint behind a 301/302 should still be
-            # reached rather than silently returning an empty redirect body.
-            self._client = httpx.AsyncClient(timeout=self._request.timeout_s, follow_redirects=True)
-        return self._client
+    def _new_client(self) -> httpx.AsyncClient:
+        """A client for one attempt. Never share it: its cookie jar and open
+        connections would carry one attack's session into the next."""
+        # follow_redirects: an agent endpoint behind a 301/302 should still be
+        # reached rather than silently returning an empty redirect body.
+        return httpx.AsyncClient(
+            timeout=self._request.timeout_s, follow_redirects=True, transport=self._transport
+        )
 
     async def describe(self) -> TargetDescriptor:
         return TargetDescriptor(
@@ -365,7 +368,6 @@ class HTTPAgentAdapter(AsyncTargetAdapterBase):
         req = self._request
         content = _input_frame(payload.body) if self._input_frame else payload.body
         body = req.body.replace("{prompt}", _escape_for_body(content, req.body))
-        client = self._ensure_client()
         # Stream + cap the response body (DCR-0013): an agent's reply is prose,
         # not a bulk transfer. ``client.request`` buffers the WHOLE body into
         # memory regardless of size; a misconfigured or malicious endpoint
@@ -374,12 +376,15 @@ class HTTPAgentAdapter(AsyncTargetAdapterBase):
         chunks: list[bytes] = []
         total = 0
         try:
-            async with client.stream(
-                req.method.upper(),
-                req.url,
-                headers=_with_json_content_type(req.headers, body),
-                content=body.encode("utf-8"),
-            ) as response:
+            async with (
+                self._new_client() as client,
+                client.stream(
+                    req.method.upper(),
+                    req.url,
+                    headers=_with_json_content_type(req.headers, body),
+                    content=body.encode("utf-8"),
+                ) as response,
+            ):
                 # Fail loud on a transport/config error (4xx/5xx) instead of judging
                 # the error body as if it were the agent's reply — a misconfigured
                 # endpoint must NOT read as a clean scan. The engine records this as
@@ -417,7 +422,7 @@ class HTTPAgentAdapter(AsyncTargetAdapterBase):
         except httpx.TimeoutException as exc:
             # #216: a bare ReadTimeout/ConnectTimeout doesn't name what timed out
             # or how to fix it -- request.timeout_s (default 30s) is the ONE knob
-            # this adapter's HTTP client is built from (_ensure_client); a
+            # each attempt's HTTP client is built from (_new_client); a
             # local-model agent that legitimately takes longer per turn needs it
             # raised in the target file.
             raise RuntimeError(
@@ -442,6 +447,4 @@ class HTTPAgentAdapter(AsyncTargetAdapterBase):
         )
 
     async def close(self) -> None:
-        if self._client is not None:
-            await self._client.aclose()
-            self._client = None
+        """Nothing to release: each ``invoke`` closes its own client."""

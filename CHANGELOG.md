@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Each attack on a plain HTTP agent now starts a fresh session.** The `rest`
+  transport reused one HTTP client for a whole run, so a cookie your agent set
+  while answering one attack was sent with the next. An earlier attack could
+  then change how a later one was answered. Each attempt now has its own
+  client and connection, including attempts that run at the same time. Run
+  your scan again if your agent sets cookies. See
+  [Test a plain HTTP agent](docs/http-agent.md).
+
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test
   now limits its directory walk to the test's own folder (`--confcutdir`).

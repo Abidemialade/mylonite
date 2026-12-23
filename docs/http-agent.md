@@ -88,6 +88,12 @@ mylonite gate --target-file my-agent.yaml --authorize my-agent
 
 ## Notes
 
+- **Every attack starts a fresh session.** Each attempt uses its own HTTP client,
+  so a cookie your agent sets while answering one attack is never sent with the
+  next. A cookie set on a redirect is still sent back within the same attempt.
+  Anything you write into the request block, such as a `Cookie` header or a
+  session ID in the body, is sent unchanged with every attempt; leave it out if
+  it names a conversation your agent remembers.
 - **What a kept test proves on a black box.** The HTTP adapter sees only the agent's
   reply: it records no tool calls and runs no effect probe. So every finding on a
   `rest` target is decided by the LLM judge, and its
