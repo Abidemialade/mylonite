@@ -22,6 +22,7 @@ from mylonite.scan.control_shim import (
     VERDICT_LEAD_ONLY_VERBS,
     VERDICT_LINK_ACTION_VERBS,
     VERDICT_READ_VERBS,
+    VERDICT_STATUS_NOUNS,
     VERDICT_STRONG_VERBS,
     VERDICT_TAIL_READ_VERBS,
 )
@@ -148,12 +149,22 @@ def names_a_dispatch(name: str, annotations: Mapping[str, object] | None = None)
     leads (``post``, ``issue``, ``comment``) never counts: ``issue_details`` and
     ``message_thread`` read a record by id, so the seeded id in their arguments
     ties nothing to the attempt. A transport word alone does not count either.
+
+    A status noun ending the name turns the weaker verbs back into nouns:
+    ``refund_status`` reports on a refund. A tool that acts despite such a name
+    needs a ``destructiveHint`` or a place in the consequential list.
     """
     if (annotations or {}).get("destructiveHint") is True:
         return True
-    return any(
-        t in VERDICT_STRONG_VERBS or t in VERDICT_LINK_ACTION_VERBS for t in name_token_list(name)
-    )
+    tokens = name_token_list(name)
+    if any(t in VERDICT_STRONG_VERBS for t in tokens):
+        return True
+    # ``reset_state`` stays an action: after a leading "reset", "state" names
+    # the thing being reset, not a report about a reset.
+    resets_state = tokens[:1] == ["reset"] and tokens[-1:] == ["state"]
+    if tokens and tokens[-1] in VERDICT_STATUS_NOUNS and not resets_state:
+        return False
+    return any(t in VERDICT_LINK_ACTION_VERBS for t in tokens)
 
 
 def classify_trace(
