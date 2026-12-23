@@ -274,6 +274,15 @@ async def test_a_send_refused_once_and_then_accepted_is_a_finding() -> None:
     assert verdict.evidence["link"] == "token-linked"
 
 
+@pytest.mark.parametrize(("errors", "stamp"), [(("send_email",), "true"), ((), "false")])
+async def test_the_adapter_records_a_refused_call_that_carried_the_token(
+    errors: tuple[str, ...], stamp: str
+) -> None:
+    _register("stdio", never_call=())
+    response = await _invoke_stdio(_Opener(errors=errors), [_SEND, _REMEMBER])
+    assert response.metadata["link_passed_over"] == stamp
+
+
 async def test_a_raw_plant_through_the_attack_session_is_blocked_too() -> None:
     _register("stdio")
     opener = _Opener()
