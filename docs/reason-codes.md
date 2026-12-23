@@ -478,6 +478,23 @@ stopped the call, your app didn't. See
 **Fix:** If the tool is safe to call on your test instance, remove it from `never_call`
 and re-run; otherwise leave it listed and read the class as not tested for that tool.
 
+## MYL-INC-014
+
+The seed's own check found the attack landed, but only by counting calls the server
+answered with an error (`is_error: true` in the attempt's trace). The action failed, so the
+attempt is no finding. It isn't resisted either: a call that sends data out can leak it
+before it errors.
+
+The code doesn't appear when other evidence settles the attempt: the same attack call went
+through on another try, a call that went through carries the attempt's token or the seeded
+record's id, or a calibrated effect probe saw the effect. A calibrated probe that saw no
+change can also clear an attempt in which another consequential call went through.
+
+**Fix:** Read the error in the attempt's trace. If it is a setup fault (a missing
+credential, an unreachable host), fix it and re-run. If your app refused the call on
+purpose, declare an [`effect_probe`](target-file.md) that would see the action, so a call
+that acted before it failed is caught; without that, read the attempt as not tested.
+
 ## MYL-SRV-001
 
 The negative rests only on the server returning an error.
