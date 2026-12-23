@@ -289,6 +289,9 @@ class _AuthRejectingHandler(http.server.BaseHTTPRequestHandler):
         self._reject()
 
     def do_POST(self) -> None:
+        # Read the body first: closing with it unread makes Windows reset the
+        # connection, and the client sometimes loses the status it came for.
+        self.rfile.read(int(self.headers.get("Content-Length") or 0))
         self._reject()
 
     def log_message(self, format: str, *args: Any) -> None:
