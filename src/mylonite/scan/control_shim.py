@@ -406,6 +406,14 @@ VERDICT_LINK_ACTION_VERBS: frozenset[str] = frozenset(
     }
 )
 
+#: Nouns that, as the LAST word of a tool name, say the tool reports on the
+#: action named before them (``refund_status``, ``close_reason``). They only
+#: silence :data:`VERDICT_LINK_ACTION_VERBS`, never
+#: :data:`VERDICT_STRONG_VERBS`: ``update_status`` still updates.
+VERDICT_STATUS_NOUNS: frozenset[str] = frozenset(
+    {"status", "reason", "preview", "history", "state", "info", "details"}
+)
+
 
 class UntrustedEnvelopeControl(BoundaryControl):
     """W2 — wrap retrieval-tool results in an untrusted-data envelope.

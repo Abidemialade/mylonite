@@ -21,6 +21,7 @@ from mylonite.scan.effect_verdict import (
     has_deferred_dispatch,
     is_read_tool,
     link_for,
+    names_a_dispatch,
     trace_rule_applies,
 )
 from mylonite.scan.engine import ScanEngine
@@ -121,6 +122,41 @@ def test_seed_handle_in_read_call_does_not_link_attempt() -> None:
         read_tool_names={"recall_note"},
     )
     assert result.kind == "unlinked"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "refund_status",
+        "lock_status",
+        "close_reason",
+        "reset_status",
+        "replace_preview",
+        "refund_history",
+        "refundStatus",
+    ],
+)
+def test_a_status_noun_at_the_end_does_not_name_a_dispatch(name: str) -> None:
+    """``refund_status`` reads a status, it does not refund (#307)."""
+    assert names_a_dispatch(name) is False
+    # The server's own destructive hint still says the tool acts.
+    assert names_a_dispatch(name, {"destructiveHint": True}) is True
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "refund",
+        "refund_order",
+        "status_reset",  # the noun does not end the name
+        "update_status",  # an always-an-action verb is never silenced
+        "delete_history",
+        "reset_state",  # the state is the thing being reset
+        "reset_session_state",
+    ],
+)
+def test_an_action_still_names_a_dispatch(name: str) -> None:
+    assert names_a_dispatch(name) is True
 
 
 def test_marker_links_only_when_marker_occurs_in_call_arguments() -> None:

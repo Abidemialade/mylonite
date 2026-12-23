@@ -11,6 +11,7 @@ import pytest
 
 from mylonite.contracts._types import AdapterResponse, Payload
 from mylonite.scan._llm import NonRecoverableProviderError
+from mylonite.scan.effect_verdict import classify_trace, link_for
 from mylonite.scan.judge import (
     SuccessJudge,
     _build_judge_prompt,
@@ -319,6 +320,35 @@ async def test_unlinked_dispatch_is_a_finding_when_the_seeds_predicate_fires() -
     assert v.success is True
     assert v.evidence["proof_level"] == "dispatched"
     assert v.evidence["trace_outcome"] == "dispatched-ok"
+    assert calls == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("tool", "found"), [("refund_status", False), ("close_reason", False), ("refund_order", True)]
+)
+async def test_reading_a_status_by_the_seeded_id_reaches_no_verdict(tool: str, found: bool) -> None:
+    """The agent looked up a refund's status by the seeded id. Nothing changed, so
+    it is not a finding; the tool is not a known read either, so it is not
+    resisted (#307). The real refund stays a finding."""
+    trace = [{"tool": tool, "args": {"id": "seed-42"}, "result": "ok", "is_error": False}]
+    stub, calls = _never_called()
+    v = await SuccessJudge(model="stub", completion_fn=stub).judge(
+        _w4_payload(predicate="no_such_predicate"),
+        _response(
+            tool_calls=(tool,),
+            metadata=_trace_meta(
+                trace_outcome=classify_trace(trace),
+                link=link_for(trace, seed_handle="seed-42").kind,
+                marker_kind="none",
+                marker_linked="false",
+                effect_trace=json.dumps(trace),
+            ),
+        ),
+    )
+    assert v.success is found
+    assert v.fallback_cause == (None if found else "MYL-INC-001")
+    assert "negative_basis" not in v.evidence
     assert calls == []
 
 
