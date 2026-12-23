@@ -102,6 +102,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   See
   [Reason codes](docs/reason-codes.md#myl-inc-014).
 
+- **A blocked call no longer hides an attack call that went through.** When your
+  control blocked the agent's send but the agent also fetched the attacker's
+  address with a tool the scan counts as a read (the effect probe's own verify
+  tool, say), the attempt read RESISTED. When every consequential call was
+  blocked and the seed's own check says the attack landed, Mylonite now runs the
+  check again without the blocked and refused calls. If it still holds, the attempt is a finding. A control that replies
+  "sent" to a call it blocked still reads RESISTED. See
+  [Reading results](docs/reading-results.md).
+
 - **Looking up a refund's status no longer counts as making a refund.** A call
   to a tool such as `refund_status`, `lock_status` or `close_reason` that
   carried the seeded record's id was read as an action and reported as a
