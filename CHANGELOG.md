@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   client and connection, including attempts that run at the same time. Run
   your scan again if your agent sets cookies. See
   [Test a plain HTTP agent](docs/http-agent.md).
+- **`validate` can no longer mix one attempt's evidence with another
+  attempt's response.** On your own app, a run's verdict is built from two
+  scan records, the finding attempt and its exploit. They were matched by
+  order alone. `validate` now checks that both give the same reason, tool
+  calls and effect value, and that each finding has its own exploit; if not,
+  it stops with an internal error instead of giving a verdict. The scan
+  always records the two together today, so no result changes. (#429)
 
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test
