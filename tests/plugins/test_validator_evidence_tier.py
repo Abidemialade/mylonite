@@ -236,7 +236,7 @@ def _validate_reference(vuln_mechanism: str) -> Any:
         mp.setattr(
             DifferentialValidator,
             "_build_outcome",
-            lambda self, t, tallies: ValidationOutcome(stage="build", **passing),
+            lambda self, t, tallies, *, rejected: ValidationOutcome(stage="build", **passing),
         )
         return validator._validate_reference(test)
 

@@ -911,7 +911,9 @@ class DifferentialValidator(ValidatorBase):
 
         # build stage — collect-only, OR (when recording) record the canonical
         # guarded fixtures and run the on-disk committed test offline (full pass).
-        build = self._build_outcome(test, tallies)
+        # It runs last, so a test another leg already rejected records nothing.
+        rejected = not all(o.passed for o in (differential, flakiness, metamorphic))
+        build = self._build_outcome(test, tallies, rejected=rejected)
 
         outcomes = [build, differential, flakiness, metamorphic]
         # A report-only leg (a skipped build) neither passes nor blocks; the
@@ -2026,7 +2028,7 @@ class DifferentialValidator(ValidatorBase):
     # -- build stage ----------------------------------------------------------
 
     def _build_outcome(
-        self, test: GeneratedTest, tallies: list[_IterationTally]
+        self, test: GeneratedTest, tallies: list[_IterationTally], *, rejected: bool
     ) -> ValidationOutcome:
         """Prove the emitted test is a runnable regression gate.
 
@@ -2035,13 +2037,13 @@ class DifferentialValidator(ValidatorBase):
         * ``record_fixtures_dir is None`` → *collect-only*: write ``test.source``
           to a temp dir and assert pytest can COLLECT it. The committed replay
           fixtures don't exist, so a full PASS isn't asserted.
-        * ``record_fixtures_dir`` set AND a clean discriminating iteration exists
-          → *full offline pass*: record the canonical guarded fixtures, write the
+        * ``record_fixtures_dir`` set, a clean discriminating iteration exists AND
+          no other leg ``rejected`` the test → *full offline pass*: record the canonical guarded fixtures, write the
           on-disk test + co-located exploit next to them, and run that ON-DISK
           committed test offline — the build leg passes only on a FULL pass
-          (pytest exit 0). If recording is requested but no canonical run
-          qualifies, fall back to collect-only (the kept verdict already reflects
-          the differential/flakiness failure).
+          (pytest exit 0). Otherwise fall back to collect-only: the kept verdict
+          already reflects the failure, and a recording left behind would let a
+          test `generate` later writes to the same folder pass offline.
         """
         if not self._run_build:
             return self._build_skip_outcome()
@@ -2050,16 +2052,15 @@ class DifferentialValidator(ValidatorBase):
         _raise_if_request_ceiling_hit()
 
         if self._record_fixtures_dir is not None:
-            canonical = self._canonical_run_index(tallies)
-            if canonical is not None:
+            if self._canonical_run_index(tallies) is None:
+                why = "no clean discriminating run to record"
+            elif rejected:
+                why = "another leg rejected the test"
+            else:
                 return self._record_and_full_pass(test)
-            # No clean discriminating iteration → don't record; collect-only.
             return self._collect_only_outcome(
                 test,
-                suffix=(
-                    " — no clean discriminating run to record; "
-                    "fixtures not recorded (kept verdict reflects the failure)"
-                ),
+                suffix=f" — {why}; fixtures not recorded (kept verdict reflects the failure)",
             )
 
         return self._collect_only_outcome(test)
@@ -2149,6 +2150,11 @@ class DifferentialValidator(ValidatorBase):
             )
         fixtures_dir = self._record_fixtures_dir
         exploit = test.exploit
+        earlier = (
+            {p: p.read_bytes() for p in fixtures_dir.iterdir() if p.is_file()}
+            if fixtures_dir.is_dir()
+            else {}
+        )
 
         # 1. Record the canonical guarded fixtures (one separate single-seed scan).
         recorder = LiteLLMRecorder(fixtures_dir, mode="record")
@@ -2215,6 +2221,13 @@ class DifferentialValidator(ValidatorBase):
 
         # 4. Run the ON-DISK committed test offline — FULL pass required (exit 0).
         result = run_test_file(test_path)
+        if not result.passed:
+            # Rejected: put the folder back as it was, so nothing replays this run.
+            for path in [p for p in fixtures_dir.iterdir() if p.is_file()]:
+                if path in earlier:
+                    path.write_bytes(earlier[path])
+                else:
+                    path.unlink()
         # See the matching comment in `_collect_only_outcome`: don't repeat a
         # tail `result.detail` already carries.
         tail = "" if result.passed else failure_tail(result)

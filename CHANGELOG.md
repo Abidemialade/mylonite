@@ -52,6 +52,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The guarded side is held to the same rules as before: one leak still fails
   it. See [The validation engine](docs/validation.md).
 
+- **A test that `validate` rejects no longer leaves recorded replies in its
+  `fixtures/` folder.** On the bundled reference target, one clean run was
+  enough to record, even when the test was then rejected as flaky. `generate`
+  writes its test next to whatever that folder holds, so a later test could
+  pass offline on a rejected run's replies. `validate` now records only when
+  every other check passed, and puts the folder back as it was if the recorded
+  test then fails.
+
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test
   now limits its directory walk to the test's own folder (`--confcutdir`).

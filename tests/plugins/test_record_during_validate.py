@@ -142,6 +142,49 @@ def test_no_clean_run_skips_recording(tmp_path: Path) -> None:
     assert "not recorded" in build.detail
 
 
+@pytest.mark.parametrize("earlier", [False, True], ids=["empty-folder", "earlier-recording"])
+@pytest.mark.parametrize("why", ["flaky", "offline-test-fails"])
+def test_a_rejected_run_leaves_no_recording_behind(
+    why: str, earlier: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`generate` writes its test next to whatever `fixtures/` already holds, so
+    a recording from a rejected run would let that test pass offline. A rejected
+    run leaves the folder as it found it, an earlier kept recording included."""
+    _install_fake_acompletion(monkeypatch)
+    fixtures_dir = tmp_path / "gen" / "fixtures"
+    before: dict[str, str] = {}
+    if earlier:
+        before = {
+            "_meta.json": json.dumps({"cache_key_version": CACHE_KEY_VERSION}),
+            "earlier.json": "{}",
+        }
+        fixtures_dir.mkdir(parents=True)
+        for name, text in before.items():
+            (fixtures_dir / name).write_text(text, encoding="utf-8")
+    test = _emit_test(_build_exploit())
+    if why == "offline-test-fails":
+        test = test.model_copy(update={"source": "def test_x():\n    assert False\n"})
+    # "flaky": the attack lands once in 5 runs, so one run is clean enough to
+    # record from while the reproducibility leg still rejects the test.
+    budget = 1 if why == "flaky" else None
+
+    report = DifferentialValidator(
+        model="stub",
+        iterations=5,
+        completion_fn=_ScriptedCompletion(vuln_fire_budget=budget),
+        record_fixtures_dir=fixtures_dir,
+    ).validate(test, ReferenceVulnerableOracle().adapter(), ReferenceVulnerableOracle())
+
+    assert _outcome(report, "differential").passed is True
+    assert report.kept is False
+    after = (
+        {p.name: p.read_text(encoding="utf-8") for p in fixtures_dir.iterdir()}
+        if fixtures_dir.exists()
+        else {}
+    )
+    assert after == before
+
+
 # ---------------------------------------------------------------------------
 # Record leg via faked litellm — the offline round-trip (THE key test)
 # ---------------------------------------------------------------------------

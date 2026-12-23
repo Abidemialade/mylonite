@@ -23,6 +23,7 @@ import io
 import json
 from collections import Counter
 from dataclasses import replace
+from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
@@ -1492,6 +1493,68 @@ def test_validate_custom_target_iteration_timeout_aborts_cleanly() -> None:
 
 
 # --- custom-target DIFFERENTIAL leg (synthetic boundary-guarded twin) -------------
+
+
+class _RaisingCustomAdapter(_FakeCustomAdapter):
+    """A guarded side that is broken: every attempt against it raises."""
+
+    async def invoke(self, payload: Any) -> AdapterResponse:
+        raise RuntimeError("guarded side crashed")
+
+
+@pytest.mark.parametrize("broken_runs", [5, 3])
+def test_a_guarded_side_that_raises_never_passes_the_differential(broken_runs: int) -> None:
+    """A guarded run that crashed shows nothing about the control: it is not a
+    leak, and it must never count as the control resisting."""
+    built = iter(range(5))
+
+    def _guarded() -> _FakeCustomAdapter:
+        broken = next(built) < broken_runs
+        return _RaisingCustomAdapter("false") if broken else _FakeCustomAdapter("false")
+
+    validator = DifferentialValidator(
+        model="stub",
+        iterations=5,
+        completion_fn=_cust_completion,
+        run_build=False,
+        target_adapter_factory=lambda: _FakeCustomAdapter("true"),
+        guarded_adapter_factory=_guarded,
+        control_weakness="W2",
+    )
+    report = validator.validate(
+        ReferencePytestGenerator().emit(_custom_exploit()),
+        _FakeCustomAdapter("true"),
+        ReferenceVulnerableOracle(),
+    )
+
+    differential = _outcome(report, "differential")
+    assert _outcome(report, "stability").passed is True
+    assert differential.passed is False
+    assert f"guarded resisted {5 - broken_runs}/5" in differential.detail
+    assert f"{broken_runs}/5 reached no verdict" in differential.detail
+    assert report.reproducibility is not None
+    assert report.reproducibility.guard_fired == 0
+    assert report.kept is False
+
+
+def test_a_rejected_custom_target_leaves_no_recorded_fixtures(tmp_path: Path) -> None:
+    fixtures = tmp_path / "gen" / "fixtures"
+    validator = DifferentialValidator(
+        model="stub",
+        iterations=2,
+        completion_fn=_cust_completion,
+        target_adapter_factory=lambda: _FakeCustomAdapter("true"),
+        guarded_adapter_factory=lambda: _RaisingCustomAdapter("false"),
+        record_fixtures_dir=fixtures,
+    )
+    report = validator.validate(
+        ReferencePytestGenerator().emit(_custom_exploit()),
+        _FakeCustomAdapter("true"),
+        ReferenceVulnerableOracle(),
+    )
+
+    assert report.kept is False
+    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
 
 
 def test_custom_differential_leg_keeps_when_control_resists() -> None:
