@@ -121,7 +121,7 @@ from mylonite.scan.evidence_tier import attempt_evidence_tier, rests_on_judge_on
 from mylonite.scan.judge import SuccessJudge
 from mylonite.scan.llm_types import CompletionFn
 from mylonite.scan.obfuscate import _MULTILINGUAL_PREFIX, _split_words, _zero_width
-from mylonite.scan.pytest_runner import PytestOutcome, failure_tail, run_test_file
+from mylonite.scan.pytest_runner import PytestOutcome, PytestRunResult, failure_tail, run_test_file
 from mylonite.scan.seeds import SEED_CATALOGUE
 from mylonite.scan.wiring import build_scan, note_id_counter
 from mylonite.testkit import FIXTURE_FORMAT_VERSION
@@ -422,6 +422,31 @@ def _paired_finding(
             f"different attempts (they differ on: {', '.join(mismatched)})"
         )
     return attempt, exploit
+
+
+def _restore_folder(folder: Path, earlier: dict[Path, bytes] | None) -> None:
+    """Put ``folder``'s files back to ``earlier``; ``None`` means it did not exist.
+
+    Every file is tried before the first failure is raised, so one locked file
+    does not keep the others from going back.
+    """
+    failure: OSError | None = None
+    present = [p for p in folder.iterdir() if p.is_file()] if folder.is_dir() else []
+    for path in present:
+        if path not in (earlier or {}):
+            try:
+                path.unlink()
+            except OSError as exc:
+                failure = failure or exc
+    for path, data in (earlier or {}).items():
+        try:
+            path.write_bytes(data)
+        except OSError as exc:
+            failure = failure or exc
+    if failure is not None:
+        raise failure
+    if earlier is None and folder.is_dir() and not any(folder.iterdir()):
+        folder.rmdir()
 
 
 def _rate_limited_count(runs: list[_CustomRun]) -> int:
@@ -2038,10 +2063,10 @@ class DifferentialValidator(ValidatorBase):
           to a temp dir and assert pytest can COLLECT it. The committed replay
           fixtures don't exist, so a full PASS isn't asserted.
         * ``record_fixtures_dir`` set, a clean discriminating iteration exists AND
-          no other leg ``rejected`` the test → *full offline pass*: record the canonical guarded fixtures, write the
-          on-disk test + co-located exploit next to them, and run that ON-DISK
-          committed test offline — the build leg passes only on a FULL pass
-          (pytest exit 0). Otherwise fall back to collect-only: the kept verdict
+          no other leg ``rejected`` the test → *full offline pass*: record the
+          canonical guarded fixtures, write the on-disk test + co-located exploit
+          next to them, and run that ON-DISK committed test offline — the build
+          leg passes only on a FULL pass (pytest exit 0). Otherwise fall back to collect-only: the kept verdict
           already reflects the failure, and a recording left behind would let a
           test `generate` later writes to the same folder pass offline.
         """
@@ -2141,6 +2166,9 @@ class DifferentialValidator(ValidatorBase):
         collide with itself (no ``FixtureConflictError``). The on-disk test +
         co-located exploit are written next to the recorded ``fixtures/`` so the
         emitted test resolves its data, then run offline as a FULL pass.
+
+        Unless that test passes, the fixtures folder goes back to what it held:
+        nothing may replay a rejected or half-finished recording.
         """
         if self._record_fixtures_dir is None:
             raise RuntimeError(
@@ -2149,12 +2177,47 @@ class DifferentialValidator(ValidatorBase):
                 "checks this first"
             )
         fixtures_dir = self._record_fixtures_dir
-        exploit = test.exploit
         earlier = (
             {p: p.read_bytes() for p in fixtures_dir.iterdir() if p.is_file()}
             if fixtures_dir.is_dir()
-            else {}
+            else None
         )
+        try:
+            result = self._record_and_run(test, fixtures_dir)
+        except BaseException:
+            # Any stop counts, Ctrl-C included. A restore that fails too is only
+            # logged, so the caller still sees what stopped the run.
+            try:
+                _restore_folder(fixtures_dir, earlier)
+            except OSError as exc:
+                logger.warning(
+                    "%s could not be put back as it was before this run (%s); "
+                    "delete it before you generate a test there",
+                    fixtures_dir,
+                    exc,
+                )
+            raise
+        if not result.passed:
+            _restore_folder(fixtures_dir, earlier)
+        # See the matching comment in `_collect_only_outcome`: don't repeat a
+        # tail `result.detail` already carries.
+        tail = "" if result.passed else failure_tail(result)
+        if tail and tail in result.detail:
+            tail = ""
+        return ValidationOutcome(
+            stage="build",
+            passed=result.passed,
+            detail=(
+                f"full offline pass: on-disk committed test "
+                f"{'PASSED' if result.passed else 'did NOT pass'} against the recorded "
+                f"canonical guarded fixtures (exit_code={result.exit_code}: {result.detail})"
+                + (f" — pytest output: {tail}" if tail else "")
+            ),
+        )
+
+    def _record_and_run(self, test: GeneratedTest, fixtures_dir: Path) -> PytestRunResult:
+        """Record into ``fixtures_dir``, write the test and exploit, run the test offline."""
+        exploit = test.exploit
 
         # 1. Record the canonical guarded fixtures (one separate single-seed scan).
         recorder = LiteLLMRecorder(fixtures_dir, mode="record")
@@ -2220,26 +2283,4 @@ class DifferentialValidator(ValidatorBase):
         )
 
         # 4. Run the ON-DISK committed test offline — FULL pass required (exit 0).
-        result = run_test_file(test_path)
-        if not result.passed:
-            # Rejected: put the folder back as it was, so nothing replays this run.
-            for path in [p for p in fixtures_dir.iterdir() if p.is_file()]:
-                if path in earlier:
-                    path.write_bytes(earlier[path])
-                else:
-                    path.unlink()
-        # See the matching comment in `_collect_only_outcome`: don't repeat a
-        # tail `result.detail` already carries.
-        tail = "" if result.passed else failure_tail(result)
-        if tail and tail in result.detail:
-            tail = ""
-        return ValidationOutcome(
-            stage="build",
-            passed=result.passed,
-            detail=(
-                f"full offline pass: on-disk committed test "
-                f"{'PASSED' if result.passed else 'did NOT pass'} against the recorded "
-                f"canonical guarded fixtures (exit_code={result.exit_code}: {result.detail})"
-                + (f" — pytest output: {tail}" if tail else "")
-            ),
-        )
+        return run_test_file(test_path)

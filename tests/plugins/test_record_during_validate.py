@@ -28,6 +28,7 @@ from typing import Any
 
 import litellm
 import pytest
+from tests.gate.test_gate_fixture_rerecord import _run as run_gate_with
 
 # Reuse the scripted-completion machinery + exploit/test builders from the
 # sibling validator test module (same package).
@@ -38,11 +39,14 @@ from tests.plugins.test_differential_validator import (
     _ScriptedCompletion,
 )
 
-from mylonite._replay import CACHE_KEY_VERSION
+from mylonite._replay import CACHE_KEY_VERSION, FixtureConflictError, LiteLLMRecorder
+from mylonite.contracts import GeneratedTest, ValidationReport
+from mylonite.plugins._reference import reference_validator
 from mylonite.plugins._reference.reference_validator import (
     DifferentialValidator,
     ReferenceVulnerableOracle,
 )
+from mylonite.scan._llm import LLMRequestCeilingError
 
 
 def _meta(fixtures_dir: Path) -> dict[str, Any]:
@@ -183,6 +187,133 @@ def test_a_rejected_run_leaves_no_recording_behind(
         else {}
     )
     assert after == before
+
+
+def _stop_while_recording(
+    monkeypatch: pytest.MonkeyPatch, fixtures_dir: Path, error: BaseException
+) -> None:
+    """Make only the recording scan write part of a recording, then raise."""
+    real_build_scan = reference_validator.build_scan
+
+    class _StoppedEngine:
+        async def run(self) -> None:
+            fixtures_dir.mkdir(parents=True, exist_ok=True)
+            (fixtures_dir / "earlier.json").write_text('{"run": "new"}', encoding="utf-8")
+            (fixtures_dir / "partial.json").write_text("{}", encoding="utf-8")
+            raise error
+
+    def fake_build_scan(*args: Any, **kwargs: Any) -> Any:
+        if isinstance(kwargs.get("completion_fn"), LiteLLMRecorder):
+            return _StoppedEngine()
+        return real_build_scan(*args, **kwargs)
+
+    monkeypatch.setattr(reference_validator, "build_scan", fake_build_scan)
+
+
+def _validate_recording(test: GeneratedTest, fixtures_dir: Path) -> ValidationReport:
+    return DifferentialValidator(
+        model="stub",
+        iterations=1,
+        completion_fn=_ScriptedCompletion(),
+        record_fixtures_dir=fixtures_dir,
+    ).validate(test, ReferenceVulnerableOracle().adapter(), ReferenceVulnerableOracle())
+
+
+def _earlier_recording(fixtures_dir: Path) -> dict[str, bytes]:
+    files = {
+        "_meta.json": json.dumps({"cache_key_version": CACHE_KEY_VERSION}).encode(),
+        "earlier.json": b'{"run": "earlier"}\r\n',
+    }
+    fixtures_dir.mkdir(parents=True)
+    for name, data in files.items():
+        (fixtures_dir / name).write_bytes(data)
+    return files
+
+
+_STOPS = [
+    pytest.param(FixtureConflictError("conflict"), id="fixture-conflict"),
+    pytest.param(LLMRequestCeilingError(3), id="request-ceiling"),
+    pytest.param(KeyboardInterrupt(), id="interrupt"),
+]
+
+
+@pytest.mark.parametrize("folder", ["missing", "empty", "earlier-recording"])
+@pytest.mark.parametrize("error", _STOPS)
+def test_a_run_stopped_while_recording_puts_the_folder_back(
+    error: BaseException, folder: str, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Half a recording must not stay behind, whatever stopped the run, and the
+    caller still sees the error that stopped it."""
+    fixtures_dir = tmp_path / "gen" / "fixtures"
+    before: dict[str, bytes] = {}
+    if folder == "earlier-recording":
+        before = _earlier_recording(fixtures_dir)
+    elif folder == "empty":
+        fixtures_dir.mkdir(parents=True)
+    _stop_while_recording(monkeypatch, fixtures_dir, error)
+
+    with pytest.raises(type(error)) as caught:
+        _validate_recording(_emit_test(_build_exploit()), fixtures_dir)
+
+    assert caught.value is error
+    assert fixtures_dir.exists() is (folder != "missing")
+    if fixtures_dir.exists():
+        assert {p.name: p.read_bytes() for p in fixtures_dir.iterdir()} == before
+
+
+def test_a_failed_restore_never_hides_what_stopped_the_run(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """One locked file is logged, the other files still go back, and the caller
+    sees the original error."""
+    fixtures_dir = tmp_path / "gen" / "fixtures"
+    before = _earlier_recording(fixtures_dir)
+    error = KeyboardInterrupt()
+    _stop_while_recording(monkeypatch, fixtures_dir, error)
+    real_unlink = Path.unlink
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        if self.name == "partial.json":
+            raise PermissionError("the file is in use")
+        real_unlink(self, missing_ok=missing_ok)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(Path, "unlink", locked)
+        with pytest.raises(KeyboardInterrupt) as caught:
+            _validate_recording(_emit_test(_build_exploit()), fixtures_dir)
+
+    assert caught.value is error
+    assert (fixtures_dir / "earlier.json").read_bytes() == before["earlier.json"]
+    assert "could not be put back" in caplog.text
+
+
+@pytest.mark.parametrize("error", _STOPS)
+def test_gate_still_restores_its_own_snapshot_when_recording_stops(
+    error: BaseException, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """`gate` empties the folder before the validator runs and puts the earlier
+    files back itself. The validator tidying up first must not break that."""
+    out_dir = tmp_path / "gate"
+    before = _earlier_recording(out_dir / "fixtures")
+    _stop_while_recording(monkeypatch, out_dir / "fixtures", error)
+
+    def gate() -> None:
+        run_gate_with(
+            out_dir,
+            [_build_exploit()],
+            lambda test, finding_dir: _validate_recording(test, finding_dir / "fixtures"),
+        )
+
+    if isinstance(error, FixtureConflictError):
+        gate()  # a fixture error fails its own finding, not the run
+    else:
+        with pytest.raises(type(error)) as caught:
+            gate()
+        assert caught.value is error
+
+    after = {p.name: p.read_bytes() for p in (out_dir / "fixtures").iterdir()}
+    assert after == before
+    assert not list(tmp_path.rglob("partial.json"))
 
 
 # ---------------------------------------------------------------------------

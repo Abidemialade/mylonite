@@ -752,10 +752,11 @@ def _process_one_finding(
         _finish_unkept(this_out, out_dir, finding_id, message, written, earlier)
         return _FindingOutcome(exploit=exploit, stage="validate_failed", reason=reason)
     except BaseException:
-        # Any other stop (budget, interrupt, a target that went down) leaves
-        # the run's partial recording as evidence and restores what an earlier
-        # run kept under this id (test, exploit and fixtures), before the error
-        # propagates.
+        # Any other stop (budget, interrupt, a target that went down) restores
+        # what an earlier run kept under this id (test, exploit and fixtures)
+        # before the error propagates. The bundled validator removes its own
+        # partial recording; one another validator leaves moves to the evidence
+        # folder.
         if earlier.files or earlier.fixtures is not None:
             _put_back_earlier(this_out, _rejected_evidence_dir(out_dir, finding_id), earlier)
         raise

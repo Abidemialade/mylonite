@@ -475,8 +475,9 @@ first call and exits `2` with one line if it cannot record there: the folder was
 recorded in an older format (`cache_key_version` 1 or 2), names a version this
 release does not know, has a damaged `_meta.json`, or holds recordings with no
 `_meta.json`. Delete the folder and run again. A recording error later in the
-run exits `2` the same way. A rejected test leaves no recording: the folder keeps
-only what it held before the run. `gate` re-records each finding's own `fixtures/`
+run exits `2` the same way. A rejected test or an interrupted run leaves no
+recording: the folder keeps only what it held before the run. `gate` re-records
+each finding's own `fixtures/`
 folder instead, and puts the earlier one back if the run does not keep (see
 [CI gating](ci-gating.md)).
 
