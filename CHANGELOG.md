@@ -43,7 +43,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   it stops with an internal error instead of giving a verdict. The scan
   always records the two together today, so no result changes. (#429)
 
-- **Your own app now has to meet the same bar as the bundled reference target:
+- **Your own app is now held to the same bar as the bundled reference target:
   the attack must land in at least half the runs.** Before, `validate` and
   `gate` wanted it in all runs but one on your app, so an attack that landed 3
   of 5 times was kept on the reference target and rejected on yours. The need
@@ -58,7 +58,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writes its test next to whatever that folder holds, so a later test could
   pass offline on a rejected run's replies. `validate` now records only when
   every other check passed, and puts the folder back as it was if the recorded
-  test then fails.
+  test then fails. It does the same when the run stops while recording: a
+  recording conflict, the request ceiling or Ctrl-C no longer leaves half a
+  recording there.
 
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test

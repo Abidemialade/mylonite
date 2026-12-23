@@ -278,9 +278,10 @@ holding its test, exploit JSON, validation report and, on the reference target,
 the `fixtures/` its test replays. With `--target-file`, each finding folder also
 gets its own redacted `target.yaml`, because the test loads the file from its
 own folder. `pytest .mylonite/gate/` runs every kept test; on the reference
-target it runs offline, with no provider key. A rejected finding's files,
-recordings included, move to `.mylonite/gate-rej/<id>/` and are never
-committed.
+target it runs offline, with no provider key. A rejected finding's test and
+exploit JSON move to `.mylonite/gate-rej/<id>/` and are never committed. Its
+replay recordings are not kept: a rejected or interrupted run leaves none
+behind, and recordings an earlier run kept go back in place.
 
 Gate dirs written by earlier versions, with folders and tests named after the
 full pattern id, keep replaying unchanged. When you upgrade, re-run `gate` with
