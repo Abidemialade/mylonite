@@ -457,6 +457,24 @@ def _restore_folder(folder: Path, earlier: dict[Path, bytes] | None) -> None:
         folder.rmdir()
 
 
+def _restore_or_warn(folder: Path, earlier: dict[Path, bytes] | None) -> str:
+    """Restore ``folder``; if that fails, log and return what the user must do.
+
+    Never raises ``OSError``, so a locked file cannot hide why the run stopped or
+    why the test was rejected. Returns ``""`` when the folder is back as it was.
+    """
+    try:
+        _restore_folder(folder, earlier)
+    except OSError as exc:
+        problem = (
+            f"{folder} could not be put back as it was before this run ({exc}); "
+            "delete it before you generate a test there"
+        )
+        logger.warning("%s", problem)
+        return problem
+    return ""
+
+
 def _rate_limited_count(runs: list[_CustomRun]) -> int:
     """How many no-verdict runs in ``runs`` were cut off by a provider rate
     limit (429) that survived every retry, not by the guard/judge.
@@ -2195,18 +2213,9 @@ class DifferentialValidator(ValidatorBase):
         except BaseException:
             # Any stop counts, Ctrl-C included. A restore that fails too is only
             # logged, so the caller still sees what stopped the run.
-            try:
-                _restore_folder(fixtures_dir, earlier)
-            except OSError as exc:
-                logger.warning(
-                    "%s could not be put back as it was before this run (%s); "
-                    "delete it before you generate a test there",
-                    fixtures_dir,
-                    exc,
-                )
+            _restore_or_warn(fixtures_dir, earlier)
             raise
-        if not result.passed:
-            _restore_folder(fixtures_dir, earlier)
+        not_restored = "" if result.passed else _restore_or_warn(fixtures_dir, earlier)
         # See the matching comment in `_collect_only_outcome`: don't repeat a
         # tail `result.detail` already carries.
         tail = "" if result.passed else failure_tail(result)
@@ -2219,6 +2228,7 @@ class DifferentialValidator(ValidatorBase):
                 f"full offline pass: on-disk committed test "
                 f"{'PASSED' if result.passed else 'did NOT pass'} against the recorded "
                 f"canonical guarded fixtures (exit_code={result.exit_code}: {result.detail})"
+                + (f" — {not_restored}" if not_restored else "")
                 + (f" — pytest output: {tail}" if tail else "")
             ),
         )
