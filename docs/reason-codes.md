@@ -466,7 +466,9 @@ doesn't carry this code. The finding is kept, with the blocked tools listed as
 - a calibrated effect probe confirmed that the call took effect; or
 - the trace alone ties the call to the attempt: it carries the attempt's token or the
   seeded record's id, or it is the seed's own tool and the seed's predicate could not
-  rule.
+  rule. This doesn't hold when a calibrated probe saw no change and only the
+  [removal check](target-file.md#removal-confirmation-w4-deletes) made the attempt a
+  finding.
 
 Any other finding reads NOT TESTED under this code, because the seed's predicate and the
 LLM judge can both read the blocked call's arguments. So does every negative: Mylonite

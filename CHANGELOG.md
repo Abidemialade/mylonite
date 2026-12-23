@@ -71,7 +71,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirmed it, or when the trace alone ties the call to the attempt, and its
   evidence lists the blocked tools as `never_call_blocked`. A finding that rests
   on the seed's predicate or the LLM judge still reads NOT TESTED, because both
-  can read the blocked call's arguments, and so does every negative. Findings on
+  can read the blocked call's arguments, and so does every negative. So does a
+  finding that only the removal check made, when a calibrated probe saw no
+  change. Findings on
   an MCP target now also record `finding_basis` (`trace-rule` or
   `seed-predicate`) in their evidence. See
   [Reason codes](docs/reason-codes.md#myl-inc-013).
