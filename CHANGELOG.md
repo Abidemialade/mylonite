@@ -61,7 +61,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   every other check passed, and puts the folder back as it was if the recorded
   test then fails. It does the same when the run stops while recording: a
   recording conflict, the request ceiling or Ctrl-C no longer leaves half a
-  recording there.
+  recording there. If a locked file stops the folder being put back, you still
+  get the rejection, with a warning to delete the folder before you generate a
+  test there.
 
 - **A generated test no longer fails to collect on Windows because another
   process cleaned up its temp files.** The pytest run behind a generated test

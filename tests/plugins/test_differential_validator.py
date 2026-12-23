@@ -31,6 +31,7 @@ import pytest
 from rich.console import Console
 
 from mylonite import reason_codes
+from mylonite._replay import CACHE_KEY_VERSION
 from mylonite.contracts import (
     AdapterResponse,
     ComplianceTags,
@@ -40,6 +41,7 @@ from mylonite.contracts import (
     ScanAttempt,
     ScanReport,
 )
+from mylonite.plugins._reference import reference_validator
 from mylonite.plugins._reference.reference_pytest_generator import ReferencePytestGenerator
 from mylonite.plugins._reference.reference_validator import (
     EFFECT_UNPROVEN_CLAUSE,
@@ -1537,24 +1539,41 @@ def test_a_guarded_side_that_raises_never_passes_the_differential(broken_runs: i
     assert report.kept is False
 
 
-def test_a_rejected_custom_target_leaves_no_recorded_fixtures(tmp_path: Path) -> None:
+@pytest.mark.parametrize("kept", [True, False], ids=["kept", "rejected"])
+def test_a_custom_target_never_records_fixtures(
+    kept: bool, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Only the reference target records, so a custom target has nothing to clean
+    up: no recorder is built, and an earlier recording is left as it was. The
+    cleanup itself is tested in ``test_record_during_validate``."""
+
+    def _no_recorder(*args: Any, **kwargs: Any) -> None:
+        raise AssertionError("a custom target started a recording")
+
+    monkeypatch.setattr(reference_validator, "LiteLLMRecorder", _no_recorder)
     fixtures = tmp_path / "gen" / "fixtures"
-    validator = DifferentialValidator(
+    fixtures.mkdir(parents=True)
+    earlier = fixtures / "_meta.json"
+    sidecar = json.dumps({"cache_key_version": CACHE_KEY_VERSION})
+    earlier.write_text(sidecar, encoding="utf-8")
+    guarded = _FakeCustomAdapter if kept else _RaisingCustomAdapter
+    report = DifferentialValidator(
         model="stub",
         iterations=2,
         completion_fn=_cust_completion,
         target_adapter_factory=lambda: _FakeCustomAdapter("true"),
-        guarded_adapter_factory=lambda: _RaisingCustomAdapter("false"),
+        guarded_adapter_factory=lambda: guarded("false"),
+        control_weakness="W2",
         record_fixtures_dir=fixtures,
-    )
-    report = validator.validate(
+    ).validate(
         ReferencePytestGenerator().emit(_custom_exploit()),
         _FakeCustomAdapter("true"),
         ReferenceVulnerableOracle(),
     )
 
-    assert report.kept is False
-    assert not [p for p in tmp_path.rglob("*") if p.is_file()]
+    assert report.kept is kept
+    assert [p for p in tmp_path.rglob("*") if p.is_file()] == [earlier]
+    assert earlier.read_text(encoding="utf-8") == sidecar
 
 
 def test_custom_differential_leg_keeps_when_control_resists() -> None:

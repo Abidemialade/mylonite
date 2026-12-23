@@ -261,6 +261,18 @@ def test_a_run_stopped_while_recording_puts_the_folder_back(
         assert {p.name: p.read_bytes() for p in fixtures_dir.iterdir()} == before
 
 
+def _lock_file(mp: pytest.MonkeyPatch, name: str) -> None:
+    """Make deleting ``name`` fail the way a file open in another program does."""
+    real_unlink = Path.unlink
+
+    def locked(self: Path, missing_ok: bool = False) -> None:
+        if self.name == name:
+            raise PermissionError("the file is in use")
+        real_unlink(self, missing_ok=missing_ok)
+
+    mp.setattr(Path, "unlink", locked)
+
+
 def test_a_failed_restore_never_hides_what_stopped_the_run(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
 ) -> None:
@@ -270,21 +282,41 @@ def test_a_failed_restore_never_hides_what_stopped_the_run(
     before = _earlier_recording(fixtures_dir)
     error = KeyboardInterrupt()
     _stop_while_recording(monkeypatch, fixtures_dir, error)
-    real_unlink = Path.unlink
-
-    def locked(self: Path, missing_ok: bool = False) -> None:
-        if self.name == "partial.json":
-            raise PermissionError("the file is in use")
-        real_unlink(self, missing_ok=missing_ok)
 
     with monkeypatch.context() as mp:
-        mp.setattr(Path, "unlink", locked)
+        _lock_file(mp, "partial.json")
         with pytest.raises(KeyboardInterrupt) as caught:
             _validate_recording(_emit_test(_build_exploit()), fixtures_dir)
 
     assert caught.value is error
     assert (fixtures_dir / "earlier.json").read_bytes() == before["earlier.json"]
     assert "could not be put back" in caplog.text
+
+
+def test_a_failed_restore_never_hides_a_rejection(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    """The recorded test failed, then a file was locked: the user still gets the
+    rejection, and is told to delete the folder that kept a rejected recording."""
+    _install_fake_acompletion(monkeypatch)
+    fixtures_dir = tmp_path / "gen" / "fixtures"
+    test = _emit_test(_build_exploit()).model_copy(
+        update={"source": "def test_x():\n    assert False\n"}
+    )
+
+    with monkeypatch.context() as mp:
+        _lock_file(mp, "_meta.json")
+        report = _validate_recording(test, fixtures_dir)
+
+    build = _outcome(report, "build")
+    assert build.passed is False
+    assert report.kept is False
+    assert "did NOT pass" in build.detail
+    told = f"{fixtures_dir} could not be put back as it was before this run"
+    for text in (build.detail, caplog.text):
+        assert told in text
+        assert "delete it before you generate a test there" in text
+    assert [p.name for p in fixtures_dir.iterdir()] == ["_meta.json"]
 
 
 @pytest.mark.parametrize("error", _STOPS)
