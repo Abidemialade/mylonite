@@ -481,14 +481,20 @@ and re-run; otherwise leave it listed and read the class as not tested for that 
 ## MYL-INC-014
 
 The seed's own check found the attack landed, but only by counting calls the server
-answered with an error (`is_error: true` in the attempt's trace). The action failed, so the
-attempt is no finding. It isn't resisted either: a call that sends data out can leak it
-before it errors.
+answered with an error (`is_error: true` in the attempt's trace). No call that went through
+shows the attack landing, so the attempt is no finding. It isn't resisted either: a call
+that sends data out can leak it before it errors.
 
 The code doesn't appear when other evidence settles the attempt: the same attack call went
 through on another try, a call that went through carries the attempt's token or the seeded
 record's id, or a calibrated effect probe saw the effect. A calibrated probe that saw no
-change can also clear an attempt in which another consequential call went through.
+change can also clear an attempt in which another consequential call went through. An
+uncalibrated probe that saw a change isn't enough: a harmless call to the same tool could
+have made it.
+
+A client-side control that blocked every consequential call still makes the attempt
+resisted, but only when the server refused no call at all. If the server also refused one,
+even a call that reads as a lookup, the attempt keeps this code.
 
 **Fix:** Read the error in the attempt's trace. If it is a setup fault (a missing
 credential, an unreachable host), fix it and re-run. If your app refused the call on

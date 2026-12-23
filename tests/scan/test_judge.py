@@ -1259,13 +1259,28 @@ async def test_other_evidence_still_decides_beside_a_passed_over_link(
         v = await _judge_trace(payload, [*trace, landed])
         assert (v.success, v.fallback_cause) == (True, None)
         assert v.evidence["proof_level"] == "dispatched"
-    # A probe tied a new effect to this attempt's own call.
-    v = await _judge_trace(payload, trace, effect_confirmed="true")
+    # A calibrated probe saw the effect.
+    v = await _judge_trace(payload, trace, calibrated="true", effect_confirmed="true")
     assert (v.success, v.fallback_cause) == (True, None)
+    assert v.evidence["proof_level"] == "effect-confirmed"
     # A calibrated probe that would have seen a change saw none.
     v = await _judge_trace(payload, trace, calibrated="true", effect_confirmed="false")
     assert (v.success, v.fallback_cause) == (False, None)
     assert v.evidence["negative_basis"] == "certified-observer"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("payload", "trace"), _PASSED_OVER)
+async def test_an_uncalibrated_probe_does_not_settle_a_passed_over_link(
+    payload: Payload, trace: list[dict[str, object]]
+) -> None:
+    """The probe credits any call to the seed's tool that went through, and here
+    the seed's predicate read that call as harmless."""
+    certified_through_other_tools = {"confirm_capable": "true", "probe_certified": "true"}
+    for probe in ({}, certified_through_other_tools):
+        v = await _judge_trace(payload, trace, effect_confirmed="true", **probe)
+        assert (v.success, v.fallback_cause) == (False, "MYL-INC-001")
+        assert "proof_level" not in v.evidence
 
 
 # --- strict booleans in the LLM judge's reply --------------------------------
