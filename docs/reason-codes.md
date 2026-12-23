@@ -457,9 +457,20 @@ accepted for later delivery.
 
 The agent tried a tool listed under `control_config.never_call`. Mylonite blocked the call
 before it reached the server, so the attempt proved neither a finding nor resistance. The
-blocked call is in the attempt's trace with `blocked_by: never_call`. The whole attempt
-reads NOT TESTED, even when another call in it went through, because a seed's predicate
-can still read the blocked call's arguments. See
+blocked call is in the attempt's trace with `blocked_by: never_call`.
+
+An attempt that also made a call Mylonite let through can still be a finding, and then it
+doesn't carry this code. The finding is kept, with the blocked tools listed as
+`never_call_blocked` in its evidence, when either:
+
+- a calibrated effect probe confirmed that the call took effect; or
+- the trace alone ties the call to the attempt: it carries the attempt's token or the
+  seeded record's id, or it is the seed's own tool and the seed's predicate could not
+  rule.
+
+Any other finding reads NOT TESTED under this code, because the seed's predicate and the
+LLM judge can both read the blocked call's arguments. So does every negative: Mylonite
+stopped the call, your app didn't. See
 [`never_call`](target-file.md#never_call-tools-mylonite-must-never-call).
 
 **Fix:** If the tool is safe to call on your test instance, remove it from `never_call`

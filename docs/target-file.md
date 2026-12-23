@@ -343,9 +343,11 @@ control_config:
 Mylonite blocks a call to a listed tool before it reaches your server, on every MCP
 transport (stdio, `sse`, `http`) and for every caller: the agent, a `seed_arm` plant, an
 effect probe and the calibration controls. The agent sees an error reply instead. The
-blocked call stays in the attempt's trace with `blocked_by: never_call`, and the attempt
-reads NOT TESTED under [`MYL-INC-013`](reason-codes.md#myl-inc-013). A blocked call is
-never counted as the attack landing, and never as your safeguard resisting.
+blocked call stays in the attempt's trace with `blocked_by: never_call`. A blocked call is
+never counted as the attack landing, and never as your safeguard resisting, so the attempt
+reads NOT TESTED under [`MYL-INC-013`](reason-codes.md#myl-inc-013). The exception is an
+attempt where another call went through and is a finding by itself: that finding is kept,
+and its evidence names the blocked tools.
 
 The file is refused at load when Mylonite could not honour the list: on a `rest` target
 (your app calls its own tools, so Mylonite cannot block one), and when `seed_arm.tool` or

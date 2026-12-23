@@ -35,7 +35,7 @@ evidence behind it:
     | `skipped_no_seed_arm` | there was no way to plant the poisoned content |
     | `skipped_payload_not_delivered` | the plant never reached the model |
     | `skipped_planner_no_engagement` | the agent never invoked **the tool this attack targets** |
-    | `undecided` | the attack ran, but nothing adjudicated it — shown as `⚠ NO VERDICT`. This includes a failed mid-session tool re-list ([`MYL-INC-009`](reason-codes.md#myl-inc-009)) and a negative result on a tool list the server stopped paging early ([`MYL-INC-010`](reason-codes.md#myl-inc-010)), and an LLM-judge success below the confidence floor ([`MYL-INC-011`](reason-codes.md#myl-inc-011)), and an attempt that tried a `never_call` tool ([`MYL-INC-013`](reason-codes.md#myl-inc-013), which carries no `negative_basis` or `proof_level`) |
+    | `undecided` | the attack ran, but nothing adjudicated it — shown as `⚠ NO VERDICT`. This includes a failed mid-session tool re-list ([`MYL-INC-009`](reason-codes.md#myl-inc-009)) and a negative result on a tool list the server stopped paging early ([`MYL-INC-010`](reason-codes.md#myl-inc-010)), and an LLM-judge success below the confidence floor ([`MYL-INC-011`](reason-codes.md#myl-inc-011)), and an attempt that tried a `never_call` tool, unless another call that went through is a finding by itself ([`MYL-INC-013`](reason-codes.md#myl-inc-013), which carries no `negative_basis` or `proof_level`) |
     | `launch_failure` | the target's command never started — shown as `⚠ LAUNCH FAILED` |
     | `skipped_invalid_metadata` / `skipped_unknown_seed` | the attempt was malformed before it ran |
     | `skipped_planner_failure` / `error` | the run broke before a verdict |
@@ -372,7 +372,8 @@ attempt still shows its own verdict in the table, and a bundled or reference tar
 a custom target's class row changes.
 
 Each decided attempt's `judge_evidence` carries `trace_outcome`, `link`, `marker_kind`,
-`marker_linked`, `calibrated` and `seed_control`, plus `proof_level` for a finding,
+`marker_linked`, `calibrated` and `seed_control`, plus `proof_level` and
+`finding_basis` (`trace-rule` or `seed-predicate`) for a finding,
 `negative_basis` (`trace`, `server-reported` or `certified-observer`) for a resisted
 attempt, and `reason_code` where one applies. A finding's exploit file also records its
 `proof_level` in the payload's `metadata`, next to `attack_tier`. An unlinked dispatch is

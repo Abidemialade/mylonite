@@ -64,6 +64,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   recording there. If a locked file stops the folder being put back, you still
   get the rejection, with a warning to delete the folder before you generate a
   test there.
+- **A real finding is no longer lost because the agent also tried a
+  `never_call` tool.** One blocked call used to turn the whole attempt into NOT
+  TESTED (`MYL-INC-013`), even when another call in it went through and was a
+  finding by itself. That finding is now kept when a calibrated effect probe
+  confirmed it, or when the trace alone ties the call to the attempt, and its
+  evidence lists the blocked tools as `never_call_blocked`. A finding that rests
+  on the seed's predicate or the LLM judge still reads NOT TESTED, because both
+  can read the blocked call's arguments, and so does every negative. Findings on
+  an MCP target now also record `finding_basis` (`trace-rule` or
+  `seed-predicate`) in their evidence. See
+  [Reason codes](docs/reason-codes.md#myl-inc-013).
+
 - **Looking up a refund's status no longer counts as making a refund.** A call
   to a tool such as `refund_status`, `lock_status` or `close_reason` that
   carried the seeded record's id was read as an action and reported as a
