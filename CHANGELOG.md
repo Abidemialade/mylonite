@@ -85,7 +85,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   now reads NOT TESTED (`MYL-INC-001`). A send that is refused once and then
   accepted is still a finding. If the seed's own tool then ran harmlessly, the
   attempt also reads NOT TESTED rather than RESISTED, and its evidence says
-  `link_passed_over`. See [Reading results](docs/reading-results.md).
+  `link_passed_over`. An uncalibrated effect probe that saw a change doesn't
+  make it a finding, because the harmless call could have caused it. See [Reading results](docs/reading-results.md).
 
 - **A seed's own check can no longer report a finding on a call the server
   refused.** The checks for the fetch, GitHub issue and filesystem servers read
@@ -95,7 +96,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attempt reads NOT TESTED under the new code `MYL-INC-014`, and the LLM judge is
   not asked. It isn't RESISTED, because a call can leak data before it fails.
   This covers checks that plugins register too. A calibrated effect probe that
-  saw the effect still makes a finding. See
+  saw the effect still makes a finding. An uncalibrated one doesn't, because a
+  harmless call to the same tool could have caused the change. When the check
+  still holds, the finding's reason now describes the call that went through.
+  See
   [Reason codes](docs/reason-codes.md#myl-inc-014).
 
 - **Looking up a refund's status no longer counts as making a refund.** A call
