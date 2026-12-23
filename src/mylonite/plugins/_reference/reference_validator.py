@@ -117,7 +117,11 @@ from mylonite.scan._types import AdapterInvocationSkipped, Verdict
 from mylonite.scan.coverage import NO_VERDICT_EVIDENCE_KEYS, attempt_reached_no_verdict
 from mylonite.scan.effect_verdict import ProofLevel
 from mylonite.scan.engine import ScanResult
-from mylonite.scan.evidence_tier import attempt_evidence_tier, rests_on_judge_only
+from mylonite.scan.evidence_tier import (
+    EVIDENCE_TIER_KEY,
+    attempt_evidence_tier,
+    rests_on_judge_only,
+)
 from mylonite.scan.judge import SuccessJudge
 from mylonite.scan.llm_types import CompletionFn
 from mylonite.scan.obfuscate import _MULTILINGUAL_PREFIX, _split_words, _zero_width
@@ -395,7 +399,8 @@ def _paired_finding(
 
     The engine records the two together, in the same order, so the counts match
     and the first of each belong together. The check compares what both records
-    carry: the judge's reason, the tool calls made, and the effect value. A
+    carry: the judge's reason, the tool calls made, the effect value, and the
+    evidence tier and proof level the engine copies from one to the other. A
     mismatch means a verdict would mix one attempt's evidence with another's
     response, so it raises instead.
     """
@@ -410,12 +415,15 @@ def _paired_finding(
         mismatched.append("verdict reason")
     if attempt.tool_call_trace != exploit.response.tool_calls:
         mismatched.append("tool calls")
-    effects = (
-        attempt.judge_evidence.get("effect_confirmed"),
-        exploit.response.metadata.get("effect_confirmed"),
-    )
-    if None not in effects and effects[0] != effects[1]:
-        mismatched.append("effect value")
+    evidence, provenance = attempt.judge_evidence, exploit.payload.metadata
+    for label, key, theirs in (
+        ("effect value", "effect_confirmed", exploit.response.metadata),
+        ("evidence tier", EVIDENCE_TIER_KEY, provenance),
+        ("proof level", "proof_level", provenance),
+    ):
+        values = (evidence.get(key), theirs.get(key))
+        if None not in values and values[0] != values[1]:
+            mismatched.append(label)
     if mismatched:
         raise RuntimeError(
             f"internal error: the finding attempt and the exploit for {pattern_id} come from "

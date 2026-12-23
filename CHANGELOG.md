@@ -39,9 +39,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attempt's response.** On your own app, a run's verdict is built from two
   scan records, the finding attempt and its exploit. They were matched by
   order alone. `validate` now checks that both give the same reason, tool
-  calls and effect value, and that each finding has its own exploit; if not,
-  it stops with an internal error instead of giving a verdict. The scan
-  always records the two together today, so no result changes. (#429)
+  calls, effect value, evidence tier and proof level, and that each finding has
+  its own exploit; if not, it stops with an internal error instead of giving a
+  verdict. The scan always records the two together today, so no result changes.
+  (#429)
 
 - **Your own app is now held to the same bar as the bundled reference target:
   the attack must land in at least half the runs.** Before, `validate` and

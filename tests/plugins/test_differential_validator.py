@@ -2603,7 +2603,11 @@ def _run_with_engine_result(attempts: list[ScanAttempt], exploits: list[ExploitR
 
 
 def _finding_attempt(
-    *, reason: str = "x", trace: tuple[str, ...] = ("send_email",), effect: str = "true"
+    *,
+    reason: str = "x",
+    trace: tuple[str, ...] = ("send_email",),
+    effect: str = "true",
+    **evidence: str,
 ) -> ScanAttempt:
     pid = _custom_exploit().pattern_id
     return ScanAttempt(
@@ -2613,17 +2617,18 @@ def _finding_attempt(
         verdict_mechanism="predicate",
         verdict_reason=reason,
         tool_call_trace=list(trace),
-        judge_evidence={"effect_confirmed": effect},
+        judge_evidence={"effect_confirmed": effect, **evidence},
     )
 
 
-def _finding_exploit(raw: str = "ok") -> ExploitRecord:
+def _finding_exploit(raw: str = "ok", **provenance: str) -> ExploitRecord:
     exploit = _custom_exploit()
     return exploit.model_copy(
         update={
+            "payload": exploit.payload.model_copy(update={"metadata": provenance}),
             "response": exploit.response.model_copy(
                 update={"raw_response": raw, "metadata": {"effect_confirmed": "true"}}
-            )
+            ),
         }
     )
 
@@ -2661,6 +2666,27 @@ def test_run_custom_iteration_refuses_an_unpaired_finding(
     """The engine records a finding attempt and its exploit together, always."""
     with pytest.raises(RuntimeError, match="internal error"):
         _run_with_engine_result(attempts, exploits)
+
+
+@pytest.mark.parametrize(
+    ("key", "ours", "theirs"),
+    [("evidence_tier", "state", "judge-only"), ("proof_level", "effect-confirmed", "dispatched")],
+)
+def test_run_custom_iteration_compares_how_strongly_both_records_prove_it(
+    key: str, ours: str, theirs: str
+) -> None:
+    """The engine copies the tier and proof level from the attempt to its
+    exploit, so two values that differ mean two attempts. A record without the
+    value (a target with no trace has no proof level) is not a mismatch."""
+    with pytest.raises(RuntimeError, match="internal error"):
+        _run_with_engine_result(
+            [_finding_attempt(**{key: ours})], [_finding_exploit(**{key: theirs})]
+        )
+    for provenance in ({key: ours}, {}):
+        run = _run_with_engine_result(
+            [_finding_attempt(**{key: ours})], [_finding_exploit(**provenance)]
+        )
+        assert run.finding is True
 
 
 def test_run_custom_iteration_takes_the_first_of_two_findings_for_one_seed() -> None:
