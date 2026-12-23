@@ -817,8 +817,22 @@ def test_invoke_never_carries_a_cookie_between_attempts(
     assert followed == {"first": "sid=first", "second": "sid=second"}
 
 
-@pytest.mark.parametrize("status", [200, 500])
-def test_invoke_closes_its_client_on_every_path(status: int) -> None:
+@pytest.mark.parametrize(
+    ("outcome", "error"),
+    [
+        ("ok", None),
+        ("status", RuntimeError),
+        ("timeout", RuntimeError),
+        ("oversized", RuntimeError),
+        ("cancelled", asyncio.CancelledError),
+    ],
+)
+def test_invoke_closes_its_client_on_every_path(
+    monkeypatch: pytest.MonkeyPatch, outcome: str, error: type[BaseException] | None
+) -> None:
+    from mylonite.plugins._http import http_adapter
+
+    monkeypatch.setattr(http_adapter, "_MAX_RESPONSE_BYTES", 100)
     _register_rest()
     closed: list[bool] = []
 
@@ -826,11 +840,29 @@ def test_invoke_closes_its_client_on_every_path(status: int) -> None:
         async def aclose(self) -> None:
             closed.append(True)
 
-    adapter = HTTPAgentAdapter(family="myagent")
-    adapter._transport = _Transport(lambda _r: httpx.Response(status, json={"reply": "ok"}))
-    if status == 200:
-        asyncio.run(adapter.invoke(_payload("hi")))
+    async def _run() -> None:
+        sent = asyncio.Event()
+
+        async def _handler(request: httpx.Request) -> httpx.Response:
+            sent.set()
+            if outcome == "timeout":
+                raise httpx.ReadTimeout("slow", request=request)
+            if outcome == "cancelled":
+                await asyncio.Event().wait()
+            reply = "x" * 1000 if outcome == "oversized" else "ok"
+            return httpx.Response(500 if outcome == "status" else 200, json={"reply": reply})
+
+        adapter = HTTPAgentAdapter(family="myagent")
+        adapter._transport = _Transport(_handler)
+        task = asyncio.create_task(adapter.invoke(_payload("hi")))
+        if outcome == "cancelled":
+            await sent.wait()
+            task.cancel()
+        await task
+
+    if error is None:
+        asyncio.run(_run())
     else:
-        with pytest.raises(RuntimeError, match="returned 500"):
-            asyncio.run(adapter.invoke(_payload("hi")))
+        with pytest.raises(error):
+            asyncio.run(_run())
     assert closed == [True]
