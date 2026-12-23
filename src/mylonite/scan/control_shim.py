@@ -414,6 +414,14 @@ VERDICT_STATUS_NOUNS: frozenset[str] = frozenset(
     {"status", "reason", "preview", "history", "state", "info", "details"}
 )
 
+#: Verbs that wipe or overwrite what follows them, and the status nouns that can
+#: name the thing wiped. ``purge_history`` empties the history, so a leading
+#: wiping verb stays an action there; ``reset_status`` still reads as a report.
+VERDICT_WIPING_VERBS: frozenset[str] = frozenset(
+    {"drop", "destroy", "purge", "truncate", "overwrite", "reset"}
+)
+VERDICT_WIPEABLE_NOUNS: frozenset[str] = frozenset({"history", "state", "info", "details"})
+
 
 class UntrustedEnvelopeControl(BoundaryControl):
     """W2 — wrap retrieval-tool results in an untrusted-data envelope.

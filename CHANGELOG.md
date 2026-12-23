@@ -81,9 +81,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   carried the seeded record's id was read as an action and reported as a
   finding. When the tool's name ends in `status`, `reason`, `preview`,
   `history`, `state`, `info` or `details`, that call alone now reads NOT TESTED
-  (`MYL-INC-001`). `update_status` and `reset_state` still count as actions, and
-  so does any tool with `destructiveHint` or in your consequential list. A tool
-  that acts under such a name, like `purge_history`, needs one of those two.
+  (`MYL-INC-001`). `update_status` still counts as an action. So do names that
+  start with a wiping verb (`drop`, `destroy`, `purge`, `truncate`, `overwrite`,
+  `reset`) and end in `history`, `state`, `info` or `details`, like
+  `purge_history`, and any tool with `destructiveHint` or in your consequential
+  list.
   See [Reading results](docs/reading-results.md).
 
 - **A generated test no longer fails to collect on Windows because another

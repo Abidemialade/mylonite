@@ -25,6 +25,8 @@ from mylonite.scan.control_shim import (
     VERDICT_STATUS_NOUNS,
     VERDICT_STRONG_VERBS,
     VERDICT_TAIL_READ_VERBS,
+    VERDICT_WIPEABLE_NOUNS,
+    VERDICT_WIPING_VERBS,
 )
 from mylonite.scan.predicate_primitives import DEFAULT_DEFERRED_MARKERS, has_deferral_word
 from mylonite.scan.tool_classifier import external_destination_values, name_token_list
@@ -151,19 +153,18 @@ def names_a_dispatch(name: str, annotations: Mapping[str, object] | None = None)
     ties nothing to the attempt. A transport word alone does not count either.
 
     A status noun ending the name turns the weaker verbs back into nouns:
-    ``refund_status`` reports on a refund. A tool that acts despite such a name
-    needs a ``destructiveHint`` or a place in the consequential list.
+    ``refund_status`` reports on a refund. A leading verb that wipes what follows
+    it stays an action before a noun that can be wiped: ``purge_history``. Any
+    other tool that acts despite such a name needs a ``destructiveHint`` or a
+    place in the consequential list.
     """
     if (annotations or {}).get("destructiveHint") is True:
         return True
     tokens = name_token_list(name)
     if any(t in VERDICT_STRONG_VERBS for t in tokens):
         return True
-    # ``reset_state`` stays an action: after a leading "reset", "state" names
-    # the thing being reset, not a report about a reset.
-    resets_state = tokens[:1] == ["reset"] and tokens[-1:] == ["state"]
-    if tokens and tokens[-1] in VERDICT_STATUS_NOUNS and not resets_state:
-        return False
+    if tokens and tokens[-1] in VERDICT_STATUS_NOUNS:
+        return tokens[0] in VERDICT_WIPING_VERBS and tokens[-1] in VERDICT_WIPEABLE_NOUNS
     return any(t in VERDICT_LINK_ACTION_VERBS for t in tokens)
 
 
