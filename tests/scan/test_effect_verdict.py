@@ -132,8 +132,18 @@ def test_seed_handle_in_read_call_does_not_link_attempt() -> None:
         "close_reason",
         "reset_status",
         "replace_preview",
-        "refund_history",
         "refundStatus",
+        # A wiping verb is silenced by the nouns nobody wipes.
+        "drop_reason",
+        "purge_preview",
+        # Every other verb is silenced by all seven nouns.
+        "refund_history",
+        "purchase_history",
+        "revoke_details",
+        "close_state",
+        "lock_info",
+        # The wiping verb does not lead, so what it acts on is unclear.
+        "password_reset_history",
     ],
 )
 def test_a_status_noun_at_the_end_does_not_name_a_dispatch(name: str) -> None:
@@ -151,7 +161,14 @@ def test_a_status_noun_at_the_end_does_not_name_a_dispatch(name: str) -> None:
         "status_reset",  # the noun does not end the name
         "update_status",  # an always-an-action verb is never silenced
         "delete_history",
-        "reset_state",  # the state is the thing being reset
+        # A leading wiping verb acts on the record that follows it.
+        "purge_history",
+        "drop_state",
+        "destroy_info",
+        "truncate_history",
+        "overwrite_state",
+        "reset_details",
+        "reset_state",
         "reset_session_state",
     ],
 )

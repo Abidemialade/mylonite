@@ -460,8 +460,11 @@ finding.
 A verb such as `refund`, `close` or `purge` doesn't count when the name ends in `status`,
 `reason`, `preview`, `history`, `state`, `info` or `details`: `refund_status` reports on
 a refund. `update_status` still acts, because verbs such as `update` and `create` always
-count, and so does `reset_state`. If a tool acts despite such a name (`purge_history`),
-add it to `control_config.consequential_tools`. If it only reads, list it under
+count. So does a name that starts with `drop`, `destroy`, `purge`, `truncate`,
+`overwrite` or `reset` and ends in `history`, `state`, `info` or `details`:
+`purge_history` wipes the history, while `reset_status` and `drop_reason` read as
+reports. If a tool acts despite its name (`revoke_details`), add it to
+`control_config.consequential_tools`. If it only reads, list it under
 `verdict_read_tools`, as below.
 
 A reader the trace counts as a dispatch, such as `web_search`, makes an unlinked attempt
