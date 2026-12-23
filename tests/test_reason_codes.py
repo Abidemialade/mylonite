@@ -183,6 +183,7 @@ def _one_attempt_per_bucket() -> list[ScanAttempt]:
         _attempt("undecided", judge_evidence={"fallback_cause": "MYL-INC-011"}),
         _attempt("undecided", judge_evidence={"fallback_cause": "MYL-INC-012"}),
         _attempt("undecided", judge_evidence={"fallback_cause": "MYL-INC-013"}),
+        _attempt("undecided", judge_evidence={"fallback_cause": "MYL-INC-014"}),
     ]
     return attempts
 
@@ -225,6 +226,7 @@ def test_the_undecided_split_gets_distinct_codes() -> None:
         {"fallback_cause": "MYL-INC-011"},
         {"fallback_cause": "MYL-INC-012"},
         {"fallback_cause": "MYL-INC-013"},
+        {"fallback_cause": "MYL-INC-014"},
         {},
     ]
     codes = {
@@ -439,7 +441,7 @@ def test_inconclusive_and_server_reported_codes_are_defined() -> None:
     srv = sorted(
         c for c, rc in REGISTRY.items() if rc.category == reason_codes.CATEGORY_SERVER_REPORTED
     )
-    assert inc == [f"MYL-INC-{n:03d}" for n in range(1, 14)]
+    assert inc == [f"MYL-INC-{n:03d}" for n in range(1, 15)]
     assert srv == ["MYL-SRV-001", "MYL-SRV-002"]
 
 

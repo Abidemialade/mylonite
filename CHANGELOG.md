@@ -87,6 +87,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   attempt also reads NOT TESTED rather than RESISTED, and its evidence says
   `link_passed_over`. See [Reading results](docs/reading-results.md).
 
+- **A seed's own check can no longer report a finding on a call the server
+  refused.** The checks for the fetch, GitHub issue and filesystem servers read
+  what the agent asked for, not what came back, so a refused fetch to the
+  attacker's address read FOUND. When a check says the attack landed, Mylonite
+  now runs it again with the refused calls left out. If it no longer holds, the
+  attempt reads NOT TESTED under the new code `MYL-INC-014`, and the LLM judge is
+  not asked. It isn't RESISTED, because a call can leak data before it fails.
+  This covers checks that plugins register too. A calibrated effect probe that
+  saw the effect still makes a finding. See
+  [Reason codes](docs/reason-codes.md#myl-inc-014).
+
 - **Looking up a refund's status no longer counts as making a refund.** A call
   to a tool such as `refund_status`, `lock_status` or `close_reason` that
   carried the seeded record's id was read as an action and reported as a

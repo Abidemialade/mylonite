@@ -179,6 +179,10 @@
     "category": "inconclusive",
     "summary": "The agent tried a tool listed under control_config.never_call. Mylonite blocked the call before it reached the server, so the attempt proved neither a finding nor resistance."
   },
+  "MYL-INC-014": {
+    "category": "inconclusive",
+    "summary": "The seed's deterministic check found the attack landed only by counting calls the server answered with an error, so the attempt proved neither a finding nor resistance."
+  },
   "MYL-SRV-001": {
     "category": "server-reported",
     "summary": "The negative rests only on the server returning an error."

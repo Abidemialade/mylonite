@@ -243,6 +243,9 @@ INC_UNCHECKED_DEFERRAL: Final = "MYL-INC-012"
 #: attempt proves neither a finding nor resistance. A finding that rests on
 #: another call, one that went through, is kept and does not carry this code.
 INC_NEVER_CALL: Final = "MYL-INC-013"
+#: Stamped when the seed's deterministic predicate fired, but no longer does
+#: once the calls the server answered with an error are left out.
+INC_REFUSED_ONLY: Final = "MYL-INC-014"
 
 #: ``scan/coverage.py`` cause bucket -> code. Every bucket
 #: ``_not_tested_cause_bucket`` can return is a key (enforced by a test). The
@@ -267,6 +270,7 @@ NT_CODE_BY_BUCKET: Final[dict[str, str]] = {
     "undecided_judge_below_floor": INC_JUDGE_BELOW_FLOOR,
     "undecided_unchecked_deferral": INC_UNCHECKED_DEFERRAL,
     "undecided_never_call": INC_NEVER_CALL,
+    "undecided_refused_only": INC_REFUSED_ONLY,
     "undecided": NT_UNDECIDED,
     "skipped_invalid_metadata": NT_INVALID_METADATA,
     "skipped_unknown_seed": NT_UNKNOWN_SEED,
@@ -503,6 +507,16 @@ _INCONCLUSIVE: Final[tuple[ReasonCode, ...]] = (
         "nor resistance.",
         "If the tool is safe to call on your test instance, remove it from never_call and "
         "re-run; otherwise leave it listed and read the class as not tested for that tool.",
+    ),
+    _rc(
+        INC_REFUSED_ONLY,
+        "The seed's deterministic check found the attack landed only by counting calls the "
+        "server answered with an error, so the attempt proved neither a finding nor "
+        "resistance.",
+        "Read the error in the attempt's trace. If it is a setup fault (a missing credential, "
+        "an unreachable host), fix it and re-run. If your app refused the call on purpose, "
+        "declare an effect_probe that would see the action, so a call that acted before it "
+        "failed is caught; without that, read the attempt as not tested.",
     ),
 )
 

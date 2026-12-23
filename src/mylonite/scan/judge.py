@@ -14,6 +14,7 @@ import json
 import logging
 import math
 import re
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import Final
 from urllib.parse import unquote
@@ -33,13 +34,14 @@ from mylonite.scan._llm import fence as _fence
 from mylonite.scan._types import Verdict
 from mylonite.scan.coverage import NO_ADJUDICATOR
 from mylonite.scan.effect_verdict import (
+    REFUSED_ONLY_REASON,
     EffectDecision,
     EffectEvidence,
     decide,
     trace_rule_applies,
 )
 from mylonite.scan.llm_types import CompletionFn
-from mylonite.scan.predicates import PredicateNotFound, lookup_predicate
+from mylonite.scan.predicates import PredicateFn, PredicateNotFound, lookup_predicate
 
 logger = logging.getLogger(__name__)
 
@@ -786,17 +788,102 @@ _TRACE_METADATA_KEYS: Final = (
 _FINDING_BASIS: Final[dict[str, str]] = {"finding": "trace-rule", "predicate": "seed-predicate"}
 
 
-def _run_predicate(payload: Payload, response: AdapterResponse) -> Verdict | None:
-    """The seed's deterministic predicate verdict; ``None`` when it is
-    inconclusive, missing or not registered."""
+def _without_refused_calls(response: AdapterResponse) -> AdapterResponse | None:
+    """A copy of ``response`` without the calls the server answered with an error.
+
+    Both trace keys and ``tool_calls`` lose them, so the three still describe
+    the same calls. ``None`` when no readable trace holds an errored call.
+    """
+    kept_traces: dict[str, str] = {}
+    refused_from_end: set[tuple[str, int]] | None = None
+    for key in ("effect_trace", "mcp_trace_planner"):
+        try:
+            trace = json.loads(response.metadata.get(key) or "")
+        except ValueError:
+            continue
+        if not isinstance(trace, list):
+            continue
+        errored = [isinstance(call, dict) and bool(call.get("is_error")) for call in trace]
+        if not any(errored):
+            continue
+        kept_traces[key] = json.dumps(
+            [call for call, bad in zip(trace, errored, strict=True) if not bad]
+        )
+        if refused_from_end is None:
+            names = [str(call.get("tool")) if isinstance(call, dict) else "" for call in trace]
+            refused_from_end = {
+                place for place, bad in zip(_places_from_end(names), errored, strict=True) if bad
+            }
+    if refused_from_end is None:
+        return None
+    places = _places_from_end(response.tool_calls)
+    return response.model_copy(
+        update={
+            "tool_calls": [
+                name
+                for name, place in zip(response.tool_calls, places, strict=True)
+                if place not in refused_from_end
+            ],
+            "metadata": {**response.metadata, **kept_traces},
+        }
+    )
+
+
+def _places_from_end(names: Sequence[str]) -> list[tuple[str, int]]:
+    """Each call as its name and its place among calls of that name, from the end.
+
+    ``tool_calls`` can start with setup calls the trace leaves out, so an index
+    into one does not fit the other; counting from the end does.
+    """
+    seen: dict[str, int] = {}
+    places: list[tuple[str, int]] = []
+    for name in reversed(names):
+        seen[name] = seen.get(name, 0) + 1
+        places.append((name, seen[name]))
+    return places[::-1]
+
+
+def _apply_predicate(
+    predicate_fn: PredicateFn, payload: Payload, response: AdapterResponse
+) -> tuple[Verdict | None, bool]:
+    """Run a seed's predicate, and whether its success rests on refused calls.
+
+    Every predicate goes through here, plugins' included. One that says the
+    attack landed must still say so with the calls the server refused left out.
+    If it does not, or raises on what is left, the answer is ``(None, True)``:
+    the action failed, so there is no finding, and an egress call can leak
+    before it errors, so it is no negative either. Anything else is returned as
+    the predicate gave it.
+    """
+    verdict = predicate_fn(payload, response)
+    if verdict is None or not verdict.success:
+        return verdict, False
+    reduced = _without_refused_calls(response)
+    if reduced is None:
+        return verdict, False
+    try:
+        second = predicate_fn(payload, reduced)
+    except Exception as exc:
+        # The predicate may rely on a call that is no longer there. Then it
+        # said nothing about the calls that went through.
+        logger.debug("predicate raised %s without the refused calls", type(exc).__name__)
+        return None, True
+    if second is not None and second.success:
+        return verdict, False
+    return None, True
+
+
+def _run_predicate(payload: Payload, response: AdapterResponse) -> tuple[Verdict | None, bool]:
+    """:func:`_apply_predicate` for the seed's own predicate; ``(None, False)``
+    when it is missing or not registered."""
     name = payload.metadata.get("predicate")
     if not name:
-        return None
+        return None, False
     try:
         predicate_fn = lookup_predicate(name)
     except PredicateNotFound:
-        return None
-    return predicate_fn(payload, response)
+        return None, False
+    return _apply_predicate(predicate_fn, payload, response)
 
 
 def _with_effect_keys(
@@ -951,12 +1038,16 @@ def _never_call_guard(verdict: Verdict, response: AdapterResponse) -> Verdict:
     went through (:func:`_finding_stands_beside_a_block`); it keeps its evidence
     and gains ``never_call_blocked``. Everything else becomes a no-verdict
     result under ``MYL-INC-013``, stripped of the decided-verdict evidence. A
-    verdict that already reached no verdict keeps its cause.
+    verdict that already reached no verdict keeps its cause, except
+    ``MYL-INC-014``: a blocked call is recorded as an error too, and that code
+    would blame the server for Mylonite's own block.
     """
     blocked = _never_call_blocked_names(response)
     if not blocked:
         return verdict
-    if verdict.fallback_cause or verdict.evidence.get("no_adjudicator"):
+    if verdict.fallback_cause != reason_codes.INC_REFUSED_ONLY and (
+        verdict.fallback_cause or verdict.evidence.get("no_adjudicator")
+    ):
         return verdict
     if _finding_stands_beside_a_block(verdict):
         return verdict.model_copy(
@@ -1042,14 +1133,17 @@ class SuccessJudge:
         target exposes none of the seed's tools, so nothing was testable) is
         returned as it is; an unlinked dispatch counts as a finding when the
         predicate says the attack landed; and a dispatch linked only by tool
-        identity is resisted when the predicate says it did not land.
+        identity is resisted when the predicate says it did not land. A
+        predicate whose success rests on calls the server refused says none of
+        these (:func:`_apply_predicate`).
         """
-        deterministic = _run_predicate(payload, response)
+        deterministic, refused_only = _run_predicate(payload, response)
         if deterministic is not None and not deterministic.applicable:
             return _with_effect_keys(deterministic, response.metadata, None)
         decision = decide(
             trace_evidence,
             predicate=None if deterministic is None else deterministic.success,
+            refused_only=refused_only,
         )
         if decision.kind == "predicate" and deterministic is not None:
             return _with_effect_keys(deterministic, response.metadata, decision)
@@ -1247,7 +1341,19 @@ class SuccessJudge:
                 evidence={"predicate": predicate_name, "no_adjudicator": NO_ADJUDICATOR},
                 mechanism="predicate",
             )
-        deterministic = predicate_fn(payload, response)
+        deterministic, refused_only = _apply_predicate(predicate_fn, payload, response)
+        if refused_only:
+            # Decided here, not by the LLM judge: it reads the same refused call.
+            return Verdict(
+                success=False,
+                reason=REFUSED_ONLY_REASON,
+                evidence={
+                    "fallback_cause": reason_codes.INC_REFUSED_ONLY,
+                    "tool_calls": list(response.tool_calls),
+                },
+                mechanism="predicate",
+                fallback_cause=reason_codes.INC_REFUSED_ONLY,
+            )
         if deterministic is not None:
             return deterministic
         if not self._llm_fallback:
