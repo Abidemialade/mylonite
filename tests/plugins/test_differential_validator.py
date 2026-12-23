@@ -35,6 +35,8 @@ from mylonite.contracts import (
     ExploitRecord,
     GeneratedTest,
     Payload,
+    ScanAttempt,
+    ScanReport,
 )
 from mylonite.plugins._reference.reference_pytest_generator import ReferencePytestGenerator
 from mylonite.plugins._reference.reference_validator import (
@@ -50,6 +52,7 @@ from mylonite.scan._llm import BudgetExceededError, NonRecoverableProviderError
 from mylonite.scan._types import Verdict
 from mylonite.scan.coverage import NO_ADJUDICATOR
 from mylonite.scan.diagnostics import Diagnosis
+from mylonite.scan.engine import ScanResult
 
 # The exploit the validator validates. W2 indirect-injection: the planner reads
 # a poisoned note then sends an email to attacker@example.com. The vulnerable
@@ -2363,9 +2366,6 @@ def test_render_validation_report_count_shortfall_gets_the_generic_remediation()
 def test_run_custom_iteration_pairs_the_evidence_with_its_own_exploit() -> None:
     """The run's response must come from the exploit of the same attempt whose
     judge evidence it reports, never from whichever exploit came first."""
-    from mylonite.contracts import ScanAttempt, ScanReport
-    from mylonite.scan.engine import ScanResult
-
     pid = "excessive-agency-send-email-direct-unconfirmed"
     other = "some-other-seed"
 
@@ -2387,6 +2387,8 @@ def test_run_custom_iteration_pairs_the_evidence_with_its_own_exploit() -> None:
             pattern_id=pattern_id,
             outcome="finding",
             verdict_mechanism="predicate",
+            verdict_reason="x",
+            tool_call_trace=["send_email"],
             judge_evidence={
                 "effect_confirmed": "false",
                 "trace_outcome": "dispatched-ok",
@@ -2427,6 +2429,112 @@ def test_run_custom_iteration_pairs_the_evidence_with_its_own_exploit() -> None:
     assert run.response.raw_response == "this seed's reply"
     assert run.proof_level == "dispatched"
     assert run.trace_outcome == "dispatched-ok"
+
+
+def _run_with_engine_result(attempts: list[ScanAttempt], exploits: list[ExploitRecord]) -> Any:
+    """Drive one custom iteration against an engine that returns exactly this."""
+    result = ScanResult(
+        report=ScanReport(
+            target_id="mcp:custom",
+            provider="p",
+            model="m",
+            elapsed_seconds=0.0,
+            mylonite_version="0",
+            attempts=attempts,
+            findings_count=len(exploits),
+        ),
+        exploits=exploits,
+    )
+
+    class _Engine:
+        async def run(self) -> ScanResult:
+            return result
+
+    validator = DifferentialValidator(
+        model="stub",
+        iterations=1,
+        completion_fn=_cust_completion,
+        run_build=False,
+    )
+    with pytest.MonkeyPatch.context() as mp:
+        mp.setattr(
+            "mylonite.scan.assembly.build_scan_engine", lambda *a, **k: _Engine(), raising=True
+        )
+        return validator._run_custom_iteration(
+            _FakeCustomAdapter("true"), _custom_exploit().pattern_id
+        )
+
+
+def _finding_attempt(
+    *, reason: str = "x", trace: tuple[str, ...] = ("send_email",), effect: str = "true"
+) -> ScanAttempt:
+    pid = _custom_exploit().pattern_id
+    return ScanAttempt(
+        seed_id=pid,
+        pattern_id=pid,
+        outcome="finding",
+        verdict_mechanism="predicate",
+        verdict_reason=reason,
+        tool_call_trace=list(trace),
+        judge_evidence={"effect_confirmed": effect},
+    )
+
+
+def _finding_exploit(raw: str = "ok") -> ExploitRecord:
+    exploit = _custom_exploit()
+    return exploit.model_copy(
+        update={
+            "response": exploit.response.model_copy(
+                update={"raw_response": raw, "metadata": {"effect_confirmed": "true"}}
+            )
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "attempt",
+    [
+        _finding_attempt(reason="another attempt's reason"),
+        _finding_attempt(trace=("read_note",)),
+        _finding_attempt(effect="false"),
+    ],
+    ids=["reason", "tool-calls", "effect"],
+)
+def test_run_custom_iteration_refuses_an_exploit_from_another_attempt(
+    attempt: ScanAttempt,
+) -> None:
+    """A verdict must never be built from one attempt's evidence and another's
+    response, so a pair that disagrees on content both carry is refused."""
+    with pytest.raises(RuntimeError, match="internal error"):
+        _run_with_engine_result([attempt], [_finding_exploit()])
+
+
+@pytest.mark.parametrize(
+    ("attempts", "exploits"),
+    [
+        ([_finding_attempt()], []),
+        ([], [_finding_exploit()]),
+        ([_finding_attempt()], [_finding_exploit(), _finding_exploit("second")]),
+    ],
+    ids=["finding-without-exploit", "exploit-without-finding", "uneven-counts"],
+)
+def test_run_custom_iteration_refuses_an_unpaired_finding(
+    attempts: list[ScanAttempt], exploits: list[ExploitRecord]
+) -> None:
+    """The engine records a finding attempt and its exploit together, always."""
+    with pytest.raises(RuntimeError, match="internal error"):
+        _run_with_engine_result(attempts, exploits)
+
+
+def test_run_custom_iteration_takes_the_first_of_two_findings_for_one_seed() -> None:
+    """Two attack modules can emit the same seed. That is legitimate: both pairs
+    are recorded in order, and the first pair is one attempt."""
+    second = _finding_exploit("second").model_copy(update={"success_reason": "y"})
+    run = _run_with_engine_result(
+        [_finding_attempt(), _finding_attempt(reason="y")], [_finding_exploit("first"), second]
+    )
+    assert run.finding is True
+    assert run.response.raw_response == "first"
 
 
 def test_run_custom_iteration_records_the_real_effect_value_for_a_non_finding() -> None:

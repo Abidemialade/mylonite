@@ -96,6 +96,7 @@ from mylonite.contracts import (
     GeneratedTest,
     Payload,
     ReproducibilityEvidence,
+    ScanAttempt,
     SeedKill,
     ValidationOutcome,
     ValidationReport,
@@ -384,6 +385,42 @@ class _CustomRun:
     #: The removal probe's own note for this run's outcome (already redacted
     #: metadata), or None alongside an unset ``removal_confirmed``.
     removal_note: str | None = None
+
+
+def _paired_finding(
+    pattern_id: str, findings: list[ScanAttempt], exploits: list[ExploitRecord]
+) -> tuple[ScanAttempt, ExploitRecord]:
+    """The first finding attempt for a seed and its exploit, checked to be one attempt.
+
+    The engine records the two together, in the same order, so the counts match
+    and the first of each belong together. The check compares what both records
+    carry: the judge's reason, the tool calls made, and the effect value. A
+    mismatch means a verdict would mix one attempt's evidence with another's
+    response, so it raises instead.
+    """
+    if len(findings) != len(exploits):
+        raise RuntimeError(
+            f"internal error: the scan returned {len(findings)} finding attempt(s) but "
+            f"{len(exploits)} exploit(s) for {pattern_id}; each finding must have its own exploit"
+        )
+    attempt, exploit = findings[0], exploits[0]
+    mismatched = []
+    if attempt.verdict_reason != exploit.success_reason:
+        mismatched.append("verdict reason")
+    if attempt.tool_call_trace != exploit.response.tool_calls:
+        mismatched.append("tool calls")
+    effects = (
+        attempt.judge_evidence.get("effect_confirmed"),
+        exploit.response.metadata.get("effect_confirmed"),
+    )
+    if None not in effects and effects[0] != effects[1]:
+        mismatched.append("effect value")
+    if mismatched:
+        raise RuntimeError(
+            f"internal error: the finding attempt and the exploit for {pattern_id} come from "
+            f"different attempts (they differ on: {', '.join(mismatched)})"
+        )
+    return attempt, exploit
 
 
 def _rate_limited_count(runs: list[_CustomRun]) -> int:
@@ -1339,14 +1376,9 @@ class DifferentialValidator(ValidatorBase):
         attempts = [a for a in result.report.attempts if a.pattern_id == pattern_id]
         findings = [a for a in attempts if a.outcome == "finding"]
         exploits = [e for e in result.exploits if e.pattern_id == pattern_id]
-        if exploits:
-            # The engine records a finding attempt and its exploit together, in
-            # the same order, so the first finding attempt for this seed and the
-            # first exploit for it are one attempt. Taking the first of each
-            # keeps the evidence and the response from the same attempt.
-            exploit = exploits[0]
-            attempt = findings[0] if findings else None
-            evidence = dict(attempt.judge_evidence) if attempt is not None else {}
+        if findings or exploits:
+            finding, exploit = _paired_finding(pattern_id, findings, exploits)
+            evidence = dict(finding.judge_evidence)
             response = exploit.response
             return _CustomRun(
                 finding=True,
@@ -1355,10 +1387,10 @@ class DifferentialValidator(ValidatorBase):
                 ),
                 response=response,
                 resisted=False,
-                verdict_mechanism=attempt.verdict_mechanism if attempt is not None else None,
+                verdict_mechanism=finding.verdict_mechanism,
                 trace_outcome=evidence.get("trace_outcome", response.metadata.get("trace_outcome")),
                 proof_level=evidence.get("proof_level"),
-                evidence_tier=attempt_evidence_tier(attempt) if attempt is not None else None,
+                evidence_tier=attempt_evidence_tier(finding),
                 black_box=black_box,
                 removal_confirmed=evidence.get(
                     "removal_confirmed", response.metadata.get("removal_confirmed")

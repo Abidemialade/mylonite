@@ -196,7 +196,8 @@ Every validation reports three headline figures.
   (an LLM-judge verdict, say) has nothing tying the damage to it, so it does not count,
   and the detail says so. A probe that
   read `"deferred"` on every run still ran, so the leg gates rather than going
-  report-only. Each run's evidence comes from the same attempt as its exploit.
+  report-only. Each run's evidence comes from the same attempt as its exploit; if the two
+  records disagree, validation stops with an internal error rather than giving a verdict.
   Consensus re-judges an `"unattributed"` run with the exploit's `predicate` metadata; a
   scan-written exploit always carries it, so this only matters for a hand-built
   `ExploitRecord`.
