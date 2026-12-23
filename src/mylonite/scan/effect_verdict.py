@@ -301,6 +301,10 @@ def link_for(
     attacker's address would tie an unrelated call to the attack, and a working
     guard would read as a finding.
 
+    A call the server answered with an error links nothing either, for the same
+    reason. It is still appended to ``dispatched``, so the trace reads unlinked
+    (``MYL-INC-001``). The same call going through on a later try links as usual.
+
     A call that is a read BY NAME, and counts as a dispatch only because its
     own arguments carry a destination (#304), is still appended to
     ``dispatched`` — so a trace with no other dispatch reads unlinked
@@ -338,6 +342,8 @@ def link_for(
         ):
             continue
         dispatched.append(call)
+        if call.get("is_error"):
+            continue
         if read_by_name:
             # #304 review C1: reclassified only by this call's own arguments.
             continue
