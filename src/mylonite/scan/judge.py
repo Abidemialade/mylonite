@@ -769,6 +769,7 @@ def _build_judge_prompt(payload: Payload, response: AdapterResponse) -> str:
 _TRACE_METADATA_KEYS: Final = (
     "trace_outcome",
     "link",
+    "link_passed_over",
     "marker_kind",
     "marker_linked",
     "calibrated",

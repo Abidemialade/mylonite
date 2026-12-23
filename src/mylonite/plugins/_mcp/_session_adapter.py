@@ -1893,6 +1893,7 @@ class MCPSessionAdapterBase(AsyncTargetAdapterBase):
         return {
             "trace_outcome": trace_outcome,
             "link": link_result.kind,
+            "link_passed_over": "true" if link_result.passed_over else "false",
             "marker_kind": marker_kind_value,
             "marker_linked": "true" if marker_linked else "false",
             "calibrated": "true" if calibrated else "false",
