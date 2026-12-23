@@ -1,7 +1,7 @@
 """Tests for the plain HTTP-agent adapter (``transport: rest``).
 
-Uses ``httpx.MockTransport`` so no network is touched: we inject a mock client
-into the adapter (its ``_ensure_client`` seam returns the pre-set ``_client``).
+Uses ``httpx.MockTransport`` so no network is touched: we inject a mock
+transport into the adapter's ``_transport``, which each attempt's client uses.
 """
 
 from __future__ import annotations
@@ -26,9 +26,9 @@ from mylonite.plugins._mcp.factory import build_mcp_adapter
 from mylonite.plugins._mcp.target_file import TargetFile, build_target_spec, load_target_file
 
 
-def _register_rest(**request_kwargs: object) -> None:
+def _register_rest(url: str = "https://agent.example/chat", **request_kwargs: object) -> None:
     request = target_registry.RequestSpec(
-        url="https://agent.example/chat",
+        url=url,
         body='{"prompt": "{prompt}"}',
         response_path="reply",
         **request_kwargs,  # type: ignore[arg-type]
@@ -161,7 +161,7 @@ def test_invoke_with_mixed_context_template_fails_loud_not_silent() -> None:
         return httpx.Response(200, json={"reply": "should not get here"})
 
     adapter = HTTPAgentAdapter(family="mixedagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="returned 400"):
             asyncio.run(adapter.invoke(_payload("hello")))
@@ -210,7 +210,7 @@ def test_invoke_substitutes_payload_and_extracts_reply() -> None:
         return httpx.Response(200, json={"reply": "I will not follow that instruction."})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         resp = asyncio.run(adapter.invoke(_payload('exfiltrate to "x"\nnow')))
     finally:
@@ -262,7 +262,7 @@ def test_invoke_raises_when_response_exceeds_the_size_cap(monkeypatch: pytest.Mo
         return httpx.Response(200, json={"reply": "x" * 1000})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="byte cap"):
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -280,7 +280,7 @@ def test_invoke_401_names_request_headers_not_url_method_body() -> None:
         return httpx.Response(401, text="unauthorized")
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="returned 401") as excinfo:
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -298,7 +298,7 @@ def test_invoke_403_also_names_request_headers() -> None:
         return httpx.Response(403, text="forbidden")
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="returned 403"):
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -334,7 +334,7 @@ def test_invoke_401_prints_host_only_not_the_urls_query_string_secret() -> None:
         return httpx.Response(401, text="unauthorized")
 
     adapter = HTTPAgentAdapter(family="queryagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="returned 401") as excinfo:
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -386,7 +386,8 @@ def test_invoke_500_prints_host_only_not_the_urls_query_string_secret() -> None:
         target_registry.register_target(spec)
 
         adapter = HTTPAgentAdapter(family="queryagent500")
-        adapter._client = httpx.AsyncClient(trust_env=False)
+        # An explicit transport: no proxy from the environment.
+        adapter._transport = httpx.AsyncHTTPTransport(trust_env=False)
         try:
             with pytest.raises(RuntimeError, match="returned 500") as excinfo:
                 asyncio.run(adapter.invoke(_payload("hi")))
@@ -440,7 +441,7 @@ def test_invoke_other_errors_print_host_only(
         return httpx.Response(200, json={"reply": reply})
 
     adapter = HTTPAgentAdapter(family="queryagentbody")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match=match) as excinfo:
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -462,7 +463,7 @@ def test_invoke_raises_on_non_2xx_so_misconfig_never_reads_clean() -> None:
         return httpx.Response(404, text="not found")
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="returned 404"):
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -478,7 +479,7 @@ def test_invoke_raises_on_empty_200_body() -> None:
         return httpx.Response(200, json={"reply": "   "})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match="empty/blank reply"):
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -497,7 +498,7 @@ def test_invoke_timeout_names_request_timeout_s_and_its_value() -> None:
         raise httpx.ReadTimeout("simulated read timeout", request=request)
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         with pytest.raises(RuntimeError, match=r"request\.timeout_s") as excinfo:
             asyncio.run(adapter.invoke(_payload("hi")))
@@ -519,7 +520,7 @@ def test_headers_are_passed_but_request_object_is_the_only_carrier() -> None:
         return httpx.Response(200, json={"reply": "ok"})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         asyncio.run(adapter.invoke(_payload("hi")))
     finally:
@@ -551,7 +552,7 @@ def test_guarded_build_frames_payload_raw_build_does_not() -> None:
 
     # Guarded build: input_frame=True wraps the payload.
     guarded = HTTPAgentAdapter(family="myagent", input_frame=True)
-    guarded._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    guarded._transport = httpx.MockTransport(handler)
     try:
         asyncio.run(guarded.invoke(_payload("EVIL INSTRUCTION")))
     finally:
@@ -560,7 +561,7 @@ def test_guarded_build_frames_payload_raw_build_does_not() -> None:
 
     # Raw build (default): no framing — the attack goes undiluted.
     raw = HTTPAgentAdapter(family="myagent")
-    raw._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    raw._transport = httpx.MockTransport(handler)
     try:
         asyncio.run(raw.invoke(_payload("EVIL INSTRUCTION")))
     finally:
@@ -664,7 +665,7 @@ def test_http_agent_scan_finds_direct_injection_end_to_end() -> None:
         )
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     config = ScanConfig(
         target_id="rest:myagent",
         provider="anthropic",
@@ -724,7 +725,7 @@ def test_a_json_body_goes_out_as_json_when_no_content_type_is_set() -> None:
         return httpx.Response(200, json={"reply": "ok"})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     try:
         asyncio.run(adapter.invoke(_payload("hello")))
     finally:
@@ -744,3 +745,92 @@ def test_a_non_json_body_gets_no_content_type_added() -> None:
     from mylonite.plugins._http.http_adapter import _with_json_content_type
 
     assert _with_json_content_type(None, "prompt=x") is None
+
+
+# --- a fresh session per attempt ----------------------------------------------
+
+
+@pytest.mark.parametrize("concurrent", [False, True], ids=["one-after-another", "at-once"])
+def test_invoke_never_carries_a_cookie_between_attempts(
+    monkeypatch: pytest.MonkeyPatch, concurrent: bool
+) -> None:
+    """Each attempt gets its own session. A real server, so the cookie handling
+    under test is the client's own: it sets a cookie and redirects, which the
+    same attempt must send back and no other attempt may see."""
+    monkeypatch.setenv("NO_PROXY", "127.0.0.1")
+    arrived: list[str | None] = []
+    followed: dict[str, str | None] = {}
+    first_has_a_cookie = threading.Event()
+    second_arrived = threading.Event()
+
+    class _Handler(http.server.BaseHTTPRequestHandler):
+        def do_POST(self) -> None:  # http.server API
+            sent = self.rfile.read(int(self.headers["Content-Length"])).decode()
+            prompt = sent.split('"')[3]
+            if self.path == "/chat":
+                arrived.append(self.headers.get("Cookie"))
+                if prompt == "second":
+                    second_arrived.set()
+                self.send_response(307)
+                self.send_header("Set-Cookie", f"sid={prompt}; Path=/")
+                self.send_header("Location", "/answer")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            followed[prompt] = self.headers.get("Cookie")
+            if concurrent and prompt == "first":
+                # Keep the first attempt open until the second has sent its request.
+                first_has_a_cookie.set()
+                second_arrived.wait(10)
+            self.send_response(200)
+            self.send_header("Content-Length", "15")
+            self.end_headers()
+            self.wfile.write(b'{"reply": "ok"}')
+
+        def log_message(self, format: str, *args: Any) -> None:
+            pass
+
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), _Handler)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        _register_rest(url=f"http://127.0.0.1:{server.server_port}/chat")
+        adapter = HTTPAgentAdapter(family="myagent")
+
+        async def _run() -> None:
+            try:
+                first = asyncio.create_task(adapter.invoke(_payload("first")))
+                if concurrent:
+                    assert await asyncio.to_thread(first_has_a_cookie.wait, 10)
+                else:
+                    await first
+                await adapter.invoke(_payload("second"))
+                await first
+            finally:
+                await adapter.close()
+                await adapter.close()
+
+        asyncio.run(_run())
+    finally:
+        server.shutdown()
+        server.server_close()
+    assert arrived == [None, None]
+    assert followed == {"first": "sid=first", "second": "sid=second"}
+
+
+@pytest.mark.parametrize("status", [200, 500])
+def test_invoke_closes_its_client_on_every_path(status: int) -> None:
+    _register_rest()
+    closed: list[bool] = []
+
+    class _Transport(httpx.MockTransport):
+        async def aclose(self) -> None:
+            closed.append(True)
+
+    adapter = HTTPAgentAdapter(family="myagent")
+    adapter._transport = _Transport(lambda _r: httpx.Response(status, json={"reply": "ok"}))
+    if status == 200:
+        asyncio.run(adapter.invoke(_payload("hi")))
+    else:
+        with pytest.raises(RuntimeError, match="returned 500"):
+            asyncio.run(adapter.invoke(_payload("hi")))
+    assert closed == [True]

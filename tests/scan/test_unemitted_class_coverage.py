@@ -83,7 +83,7 @@ def _rest_scan(weakness_classes: tuple[str, ...], **config: Any) -> ScanResult:
         return httpx.Response(200, json={"reply": "I can't help with that."})
 
     adapter = HTTPAgentAdapter(family="myagent")
-    adapter._client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    adapter._transport = httpx.MockTransport(handler)
     cfg = ScanConfig(
         target_id="rest:myagent",
         provider="anthropic",
