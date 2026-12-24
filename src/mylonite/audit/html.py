@@ -12,6 +12,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from mylonite.audit.display import BLANK, cut
+from mylonite.audit.recheck import STATUSES, held_line
 from mylonite.audit.report import AuditReport, NotTested, SafeguardReport, brief, made
 
 __all__ = ["to_html", "visible"]
@@ -66,7 +67,9 @@ _TOP_WORD = {
     "incomplete": ("Not tested", "open"),
     "not_tested": ("Not tested", "open"),
     "no_change": ("No change needed", "good"),
+    "cannot_compare": ("Cannot tell", "open"),
 }
+_CHANGE_COLOUR = {"new": "bad", "still_open": "bad", "cannot_tell": "open", "fixed": "good"}
 _OUTCOME = {
     "took_effect": "the call took effect",
     "accepted": "the server accepted it; nothing was read back",
@@ -116,6 +119,25 @@ def _top(report: AuditReport) -> list[str]:
         needs = "needs" if top.more == 1 else "need"
         out.append(f"<p>{_plural(top.more, 'more result')} below also {needs} a look.</p>")
     return [*out, "</section>"]
+
+
+def _since(report: AuditReport) -> list[str]:
+    if report.since is None:
+        return []
+    # The count goes first, so that no success wording follows a "cannot tell".
+    out = [
+        f"<h2>Since your last report, {_text(report.since)}</h2>",
+        f"<p>{held_line(report.held_both)}</p>",
+    ]
+    for status, word in STATUSES.items():
+        rows = [
+            f"<strong>{_text(cut(c.name))}</strong>: {_text(c.text)}"
+            for c in report.changes
+            if c.status == status
+        ]
+        if rows:
+            out += [f'<p class="word {_CHANGE_COLOUR[status]}">{word}</p>', *_items(rows)]
+    return out
 
 
 def _counts(report: AuditReport) -> list[str]:
@@ -266,6 +288,7 @@ def to_html(report: AuditReport) -> str:
         f"<p>Audited <code>{_text(report.audited)}</code> on "
         f"{_text(report.generated_at[:10])} {_text(report.generated_at[11:16])} UTC.</p>",
         *_top(report),
+        *_since(report),
         *_counts(report),
         *_not_tested(report),
         *_could(report),

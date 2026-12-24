@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`mylonite audit --recheck` says what changed since your last report.** It
+  tries every safeguard again and marks each difference new, still open, cannot
+  tell or fixed. Fixed means this run showed it: a safeguard that is not proven,
+  not tested, tried fewer times than before or whose check you changed reads
+  cannot tell. It tries each safeguard as often as the last report did, and keeps
+  that report when you decline the calls. It is part of the
+  experimental `audit` command. See [the audit guide](docs/audit.md#check-again-after-a-change).
+
 - **`mylonite audit` (experimental, hidden) shows which of your agent's
   safeguards held.** It lists your MCP server's tools, checks them against the
   tools you approved in `mylonite-audit.yaml`, and tries each safeguard you name
