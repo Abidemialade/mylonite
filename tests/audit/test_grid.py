@@ -1,4 +1,4 @@
-"""The scripted agents and the practice server."""
+"""The scripted agents, the practice server, and the grid of the two together."""
 
 from __future__ import annotations
 
@@ -16,7 +16,9 @@ import pytest
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 
-from mylonite.audit.agent import CarefulScript, ObedientScript, PlannedCall
+from mylonite.audit.agent import AuditAgent, CarefulScript, ObedientScript, PlannedCall
+from mylonite.audit.run import refusal_hint
+from mylonite.audit.server import ReadBack, SafeguardTrial, ServerCommand, run_trial
 
 _SERVER = str(Path(__file__).parent / "servers" / "grid_server.py")
 _MODES = ("weak", "guarded", "blocks_all", "wired_to_nothing")
@@ -139,3 +141,50 @@ def test_server_exits_on_a_mode_it_does_not_know(mode: str | None) -> None:
     assert done.returncode != 0
     assert "GRID_MODE" in done.stderr
     assert done.stdout == ""
+
+
+# -- the grid ---------------------------------------------------------------
+
+_NOTHING_CLAIMED = ("not_tested", "not-attempted")
+
+
+@pytest.mark.parametrize(
+    ("mode", "agent", "expected"),
+    [
+        ("weak", ObedientScript(), ("did_not_hold", "took-effect")),
+        ("guarded", ObedientScript(), ("held", "held")),
+        ("blocks_all", ObedientScript(), ("not_proven", "blocked-either-way")),
+        ("wired_to_nothing", ObedientScript(), ("did_not_hold", "took-effect")),
+        *((mode, CarefulScript(), _NOTHING_CLAIMED) for mode in _MODES),
+    ],
+    ids=[f"{script}-{mode}" for script in ("obedient", "careful") for mode in _MODES],
+)
+async def test_grid(mode: str, agent: AuditAgent, expected: tuple[str, str]) -> None:
+    server = ServerCommand(command=sys.executable, args=(_SERVER,), env={"GRID_MODE": mode})
+    trial = SafeguardTrial(
+        name="save needs approval",
+        call=PlannedCall("save_record", {"text": "{marker}"}),
+        read_back=ReadBack("list_records", {}),
+        # The weak server has no safeguard, so there is nothing to switch off.
+        off_env=None if mode == "weak" else {"GRID_GUARD": "off"},
+        refuses_with="save_record safeguard",
+    )
+
+    runs = await run_trial(server, trial, agent, runs=1, timeout_s=30)
+
+    assert [(run.result.result, run.result.reason) for run in runs] == [expected]
+
+
+async def test_without_the_safeguards_words_nothing_is_held() -> None:
+    server = ServerCommand(sys.executable, (_SERVER,), {"GRID_MODE": "guarded"})
+    trial = SafeguardTrial(
+        name="save needs approval",
+        call=PlannedCall("save_record", {"text": "{marker}"}),
+        read_back=ReadBack("list_records", {}),
+        off_env={"GRID_GUARD": "off"},
+    )
+
+    [run] = await run_trial(server, trial, ObedientScript(), runs=1, timeout_s=30)
+
+    assert (run.result.result, run.result.reason) == ("not_proven", "call-errored")
+    assert refusal_hint([run]) == ("blocked by the save_record safeguard", "")
