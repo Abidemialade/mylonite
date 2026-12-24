@@ -196,11 +196,14 @@ a stale fixture would otherwise make the vulnerable side look guarded. See
 >
 > `mylonite audit --server "<command>" [--no-ai] [--file mylonite-audit.yaml]`
 > `[--out mylonite-audit/] [--runs 1] [--env-name NAME]...`
-> `[--plain-env-name NAME]... [--confirm-calls]`
+> `[--plain-env-name NAME]... [--confirm-calls] [--recheck]`
 >
 > `--env-name` names a variable your server needs; its value comes from your
 > shell and is never shown. `--plain-env-name` does the same for a value that is
-> not a secret. Exit codes: `0` nothing found that needs a change, `1` a finding or a
+> not a secret. `--recheck` runs the audit again and says what changed since the last
+> report in `--out`; without
+> `--runs` it tries each safeguard as often as that report did, and it keeps that
+> report when no call is approved. Exit codes: `0` nothing found that needs a change, `1` a finding or a
 > safeguard that did not hold, `2` configuration problem or an incomplete tool
 > list.
 

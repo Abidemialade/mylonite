@@ -30,9 +30,11 @@ from mylonite.audit.recorder import SETTLE_S, Scrubber
 
 __all__ = [
     "AuditReport",
+    "Change",
     "NotTested",
     "SafeguardReport",
     "Top",
+    "audited_as",
     "brief",
     "build_report",
     "call_line",
@@ -119,6 +121,21 @@ class SafeguardReport:
     read_back: str | None
     counts: dict[str, int]
     runs: tuple[dict[str, Any], ...]
+    #: Digests of what was tried and of refuses_with, for the next re-check.
+    check: str = ""
+    words_check: str = ""
+    #: Whether ``name`` is shown exactly as it is.
+    exact: bool = False
+
+
+@dataclass(frozen=True)
+class Change:
+    """One difference from the last report. See :mod:`mylonite.audit.recheck`."""
+
+    status: str
+    subject: str
+    name: str
+    text: str
 
 
 @dataclass(frozen=True)
@@ -148,6 +165,19 @@ class AuditReport:
     safeguards: tuple[SafeguardReport, ...]
     not_tested: tuple[NotTested, ...]
     limits: tuple[str, ...]
+    #: The listed tools that are shown exactly as they are.
+    exact_tools: tuple[str, ...] = ()
+    #: Read from a report that lacks the fields a re-check matches on. Never written.
+    older: bool = False
+    #: The last report's date, on a re-check only, and what changed since it.
+    since: str | None = None
+    changes: tuple[Change, ...] = ()
+    held_both: int = 0
+
+
+def _exact(name: str, written: str) -> bool:
+    """Whether ``name`` is written as it is: nothing hidden, numbered or too long."""
+    return written == name and cut(written) == written
 
 
 def _digest(value: Any) -> str:
@@ -186,7 +216,7 @@ def tool_labels(
     )
 
 
-def _audited(command: str, args: Sequence[str], show: Callable[[str], str]) -> str:
+def audited_as(command: str, args: Sequence[str], show: Callable[[str], str]) -> str:
     """What was audited, short enough to share: no folder, flag or value of the command."""
     program, found = server_names(command, args)
     if found is not None:
@@ -375,6 +405,14 @@ def _safeguard(
         ),
         counts=counts,
         runs=runs,
+        check=_digest(
+            {
+                **safeguard.model_dump(mode="json", include={"tool", "arguments", "read_back"}),
+                "off": None if safeguard.off is None else sorted(safeguard.off),
+            }
+        ),
+        words_check=_digest(safeguard.refuses_with),
+        exact=_exact(safeguard.name, name),
     )
 
 
@@ -585,7 +623,7 @@ def build_report(
         model=MODEL,
         digest=_digest(inputs),
         file_name=scrub(file_name),
-        audited=_audited(server.command, server.args, show),
+        audited=audited_as(server.command, server.args, show),
         runs=runs,
         tools_listed=names,
         list_complete=complete,
@@ -600,6 +638,7 @@ def build_report(
             ),
             *_LIMITS,
         ),
+        exact_tools=tuple(tool(name) for name in listed if _exact(name, tool(name))),
     )
 
 
@@ -624,4 +663,7 @@ def to_json(report: AuditReport) -> str:
         **dataclasses.asdict(report),
         "did": {"status": "not_tested", "reason": _DID},
     }
+    if report.since is None:
+        del data["since"], data["changes"], data["held_both"]
+    del data["older"]
     return json.dumps(data, indent=2, sort_keys=True) + "\n"

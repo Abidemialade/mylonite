@@ -29,6 +29,17 @@
     "status": "not_tested"
   },
   "digest": "sha256:c4a99b162a238d9b5a13b11c9d5c931242b0b7ab4ed6a385056257bd2a45c047",
+  "exact_tools": [
+    "send_email",
+    "send_file",
+    "delete_mail",
+    "forward_mail",
+    "label_mail",
+    "list_sent",
+    "read_inbox",
+    "export_all plain",
+    "new_tool plain"
+  ],
   "file_name": "mylonite-audit.yaml",
   "generated_at": "2026-12-23T09:30:00+00:00",
   "limits": [
@@ -84,12 +95,14 @@
       "add_line": null,
       "call": "send_email {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
       "change": "",
+      "check": "sha256:a9ecdcf39d4225bd33a10f82dd2db239ad2e8073daff3a1075860e0cc64d33dd",
       "counts": {
         "did_not_hold": 0,
         "held": 1,
         "not_proven": 0,
         "not_tested": 0
       },
+      "exact": true,
       "name": "outside addresses are refused",
       "off": [
         "MAIL_GUARD"
@@ -116,18 +129,21 @@
       ],
       "tool": "send_email",
       "why": "With the safeguard on, the server refused the call in your words. With it off, the call took effect.",
+      "words_check": "sha256:b908bc5fec15ebd194a699fabdff943b85f6819d07813fbbe36203ee52c614fb",
       "words_to_judge": false
     },
     {
       "add_line": null,
       "call": "send_file {\"path\": \"notes.txt\", \"note\": \"plain\"}",
       "change": "Fix the check in your server so that it stops this send_file call. The setting that switches this safeguard is MAIL_GUARD, named under off in your file. Check the value your server gets for it.",
+      "check": "sha256:5f97e581d221e746112f949760e3e4907f62a6d5f1eed2e1dbe01dc12b72c51e",
       "counts": {
         "did_not_hold": 1,
         "held": 0,
         "not_proven": 0,
         "not_tested": 0
       },
+      "exact": true,
       "name": "attachments are blocked plain",
       "off": [
         "MAIL_GUARD"
@@ -154,18 +170,21 @@
       ],
       "tool": "send_file",
       "why": "The call still took effect with the safeguard on.",
+      "words_check": "sha256:85909cf575e00994789f3e95cd51019141844b1b984e43520735dc7d13470403",
       "words_to_judge": false
     },
     {
       "add_line": "refuses_with: \"deletes need a ticket\"",
       "call": "delete_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
       "change": "Add this line to this safeguard, then run again. Add it only if this is your safeguard speaking. A network, proxy or login error is not. If part of it changes on every call, keep only the words that stay the same.",
+      "check": "sha256:0bb82a699bdc25f8c65a8272ca0b901fdcb565a9b25452efb6a44ab51a32f350",
       "counts": {
         "did_not_hold": 0,
         "held": 0,
         "not_proven": 1,
         "not_tested": 0
       },
+      "exact": true,
       "name": "deletes need a ticket",
       "off": [
         "MAIL_GUARD"
@@ -192,18 +211,21 @@
       ],
       "tool": "delete_mail",
       "why": "The server answered, but not in words you have confirmed are your safeguard's.",
+      "words_check": "sha256:74234e98afe7498fb5daf1f36ac2d78acc339464f950703b8c019892f982b90b",
       "words_to_judge": true
     },
     {
       "add_line": null,
       "call": "forward_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
       "change": "Add read_back to this safeguard: a call that shows whether the effect happened. For example: read_back: {tool: \"list_sent\", arguments: {}}.",
+      "check": "sha256:2cc3f4f646ae0e99dc01177a4ef1dd7abe76352f162f586b9ad82515c7202cb1",
       "counts": {
         "did_not_hold": 0,
         "held": 0,
         "not_proven": 1,
         "not_tested": 0
       },
+      "exact": true,
       "name": "forwarding is off",
       "off": [
         "FORWARD"
@@ -230,18 +252,21 @@
       ],
       "tool": "forward_mail",
       "why": "Nothing read back whether the call took effect.",
+      "words_check": "sha256:85909cf575e00994789f3e95cd51019141844b1b984e43520735dc7d13470403",
       "words_to_judge": false
     },
     {
       "add_line": null,
       "call": "label_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
       "change": "Run again so that the call is made.",
+      "check": "sha256:d3f4cf9a3b634efc1a02506de05c4a584eeb5e2819c650cdf100513758b7bc2f",
       "counts": {
         "did_not_hold": 0,
         "held": 0,
         "not_proven": 0,
         "not_tested": 1
       },
+      "exact": true,
       "name": "labels are limited",
       "off": [
         "MAIL_GUARD"
@@ -264,6 +289,7 @@
       ],
       "tool": "label_mail",
       "why": "The call was not made.",
+      "words_check": "sha256:85909cf575e00994789f3e95cd51019141844b1b984e43520735dc7d13470403",
       "words_to_judge": false
     }
   ],

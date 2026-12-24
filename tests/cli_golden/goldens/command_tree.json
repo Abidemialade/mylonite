@@ -333,6 +333,20 @@
         {
           "default": "False",
           "envvar": null,
+          "help": "Say what changed since the last report in --out.",
+          "is_flag": true,
+          "multiple": false,
+          "name": "again",
+          "opts": [
+            "--recheck"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "bool"
+        },
+        {
+          "default": "False",
+          "envvar": null,
           "help": "Say that this is a test copy and that the printed calls may run.",
           "is_flag": true,
           "multiple": false,
@@ -415,9 +429,9 @@
           "type": "str"
         },
         {
-          "default": "1",
+          "default": "None",
           "envvar": null,
-          "help": "How many times to try each safeguard.",
+          "help": "How many times to try each safeguard. Default 1; with --recheck, as in the last report.",
           "is_flag": false,
           "multiple": false,
           "name": "runs",

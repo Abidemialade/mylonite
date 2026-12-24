@@ -203,6 +203,76 @@ files have been written. If `report.json` can't be replaced, the earlier
 `report.html` is put back and the exit code is `2`. If the process is killed
 between the two, the files can be from different runs: compare the time in each.
 
+## Check again after a change
+
+After you change your server, a setting or your file, run the same command with
+`--recheck`. It needs the file and the last `report.json` in `--out`.
+
+```bash
+mylonite audit --server "python my_server.py" --no-ai --recheck
+```
+
+It tries every safeguard again, not only the ones that did not hold, and shows
+and confirms the calls as before. No old result is carried over. The new report
+replaces the last one and adds what changed, under the top result in
+`report.html`, at the end of the console output and as `changes` in
+`report.json`, with the number of safeguards that held both times. A safeguard
+counts there only when the same check held both times.
+
+Each re-check compares only with the report before it. An entry you did not act on
+may not show again, so read the changes before the next run.
+
+Without `--runs`, a re-check tries each safeguard as many times as the last report
+did, up to 20, and says so before you confirm the calls. `--runs` wins when given.
+A safeguard that did not hold last time can't be called fixed on fewer tries, and
+the next re-check compares with the new report, not the one that failed. So before
+you check a fix, use `--runs N` with at least the runs that found the failure, or
+leave `--runs` out.
+
+Use test values in `arguments`. `report.json` holds a digest of each check, and a
+short value can be guessed from it.
+
+| Change | When |
+| --- | --- |
+| new | A safeguard did not hold and did before, or was not in the last report; or a tool or risky combination that was not reported before |
+| still open | A safeguard did not hold both times, or a tool or risky combination is still there |
+| cannot tell | Nothing shows the answer either way |
+| fixed | A safeguard held now and did not before; a tool is gone from a complete tool list, or you marked it `yes` |
+
+Safeguards are matched by name, tools by name and kind of finding. A result reads
+**cannot tell**, never fixed, when:
+
+- the safeguard is not proven or not tested now, including one that held before;
+- it is no longer in your file;
+- it was tried fewer times than last time and had not held then;
+- it held both times, but the check is not the same one;
+- you changed its `tool`, `arguments`, `read_back` or the names under `off`
+  (changing only `refuses_with` is allowed, and the entry says you changed it).
+  A safeguard that did not hold still reads new or still open, and the entry says
+  the check changed;
+- its name, or a tool's name, holds a hidden value or is over 80 characters;
+- the tool list is incomplete, so a missing tool may still be there. A list that
+  was complete and is now incomplete gets an entry of its own;
+- the last report is from an older version of Mylonite.
+
+`--recheck` stops with exit `2`, before any call and leaving the last report as it
+is, when that report is missing, unreadable, over 5 MB, not a report or of another
+format; when it is for another program or script; or when both tool lists are
+complete and share no tool. Run without `--recheck` then. A changed setting or
+argument does not make it another server.
+
+If your file names safeguards and you answer no, or there is no terminal and no
+`--confirm-calls`, a re-check makes no call and compares nothing. It prints what
+the tool list shows, keeps your last `report.json` and `report.html` as they are
+and exits `2`.
+
+Otherwise `--recheck` uses the same exit codes as a normal audit. They describe
+this run, not what changed. A safeguard that held last time and is not proven now
+reads **cannot tell** and does not change the exit code: with nothing else to
+report, the command exits `0`. Read it in the report.
+If nothing else asks for a change but a result can't be compared with the last
+report, the top result says that instead of "no change".
+
 ## Limits
 
 - Two safeguards that refuse with identical text can't be told apart. On a
