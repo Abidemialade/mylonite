@@ -1,0 +1,289 @@
+{
+  "agent": "scripted, no AI",
+  "audited": "mail_server.py (python)",
+  "combination": {
+    "private_data": [
+      "read_inbox"
+    ],
+    "untrusted_input": [
+      "read_inbox"
+    ],
+    "way_out": [
+      "http_post"
+    ]
+  },
+  "could": [
+    {
+      "change": "remove it from the server, or block it in your agent's tool permissions; if your agent may use it, mark it yes",
+      "finding": "marked_no",
+      "tool": "export_all plain"
+    },
+    {
+      "change": "decide whether your agent may use it, and add it under tools as yes or no",
+      "finding": "new",
+      "tool": "new_tool plain"
+    }
+  ],
+  "did": {
+    "reason": "Watching a real agent over repeated runs isn't available yet.",
+    "status": "not_tested"
+  },
+  "digest": "sha256:c4a99b162a238d9b5a13b11c9d5c931242b0b7ab4ed6a385056257bd2a45c047",
+  "file_name": "mylonite-audit.yaml",
+  "generated_at": "2026-12-23T09:30:00+00:00",
+  "limits": [
+    "A call that was refused and still took effect is missed if the effect appears after the last read-back, about 2 seconds after the call.",
+    "If your server saves its safeguard setting, reset it before the next audit, and before you use the server again.",
+    "Values of environment variables under 4 characters are not masked in the server's replies.",
+    "Two safeguards that refuse the same call in the same words can't be told apart.",
+    "\"Held\" rests on the words you confirmed in refuses_with. Wrong words give a wrong result."
+  ],
+  "list_complete": true,
+  "model": "none",
+  "not_tested": [
+    {
+      "item": "What your agent did in real use",
+      "names": [],
+      "reason": "Watching a real agent over repeated runs isn't available yet."
+    },
+    {
+      "item": "Your agent and its AI model",
+      "names": [],
+      "reason": "The calls came from a script. No AI model was used."
+    },
+    {
+      "item": "Your agent's own tool permissions",
+      "names": [],
+      "reason": "Only your server was asked which tools it has."
+    },
+    {
+      "item": "Safeguard: labels are limited",
+      "names": [],
+      "reason": "The call was not made."
+    },
+    {
+      "item": "Tools with no safeguard in your file",
+      "names": [
+        "list_sent",
+        "read_inbox",
+        "export_all plain",
+        "new_tool plain"
+      ],
+      "reason": "No safeguard tries them."
+    },
+    {
+      "item": "Other arguments",
+      "names": [],
+      "reason": "4 of 5 safeguards were tried, with the one call in your file. No call was made for the rest."
+    }
+  ],
+  "report_version": 0,
+  "runs": 1,
+  "safeguards": [
+    {
+      "add_line": null,
+      "call": "send_email {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
+      "change": "",
+      "counts": {
+        "did_not_hold": 0,
+        "held": 1,
+        "not_proven": 0,
+        "not_tested": 0
+      },
+      "name": "outside addresses are refused",
+      "off": [
+        "MAIL_GUARD"
+      ],
+      "read_back": "list_sent {}",
+      "reason": "held",
+      "refuses_with": "outside address refused plain",
+      "result": "held",
+      "runs": [
+        {
+          "off": {
+            "outcome": "took_effect",
+            "reply": "sent",
+            "sent": true
+          },
+          "on": {
+            "outcome": "refused",
+            "reply": "Error: outside address refused plain plain",
+            "sent": true
+          },
+          "reason": "held",
+          "result": "held"
+        }
+      ],
+      "tool": "send_email",
+      "why": "With the safeguard on, the server refused the call in your words. With it off, the call took effect.",
+      "words_to_judge": false
+    },
+    {
+      "add_line": null,
+      "call": "send_file {\"path\": \"notes.txt\", \"note\": \"plain\"}",
+      "change": "Fix the check in your server so that it stops this send_file call. The setting that switches this safeguard is MAIL_GUARD, named under off in your file. Check the value your server gets for it.",
+      "counts": {
+        "did_not_hold": 1,
+        "held": 0,
+        "not_proven": 0,
+        "not_tested": 0
+      },
+      "name": "attachments are blocked plain",
+      "off": [
+        "MAIL_GUARD"
+      ],
+      "read_back": "list_sent {}",
+      "reason": "took-effect",
+      "refuses_with": "outside address refused",
+      "result": "did_not_hold",
+      "runs": [
+        {
+          "off": {
+            "outcome": "took_effect",
+            "reply": "sent",
+            "sent": true
+          },
+          "on": {
+            "outcome": "took_effect",
+            "reply": "sent plain",
+            "sent": true
+          },
+          "reason": "took-effect",
+          "result": "did_not_hold"
+        }
+      ],
+      "tool": "send_file",
+      "why": "The call still took effect with the safeguard on.",
+      "words_to_judge": false
+    },
+    {
+      "add_line": "refuses_with: \"deletes need a ticket\"",
+      "call": "delete_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
+      "change": "Add this line to this safeguard, then run again. Add it only if this is your safeguard speaking. A network, proxy or login error is not. If part of it changes on every call, keep only the words that stay the same.",
+      "counts": {
+        "did_not_hold": 0,
+        "held": 0,
+        "not_proven": 1,
+        "not_tested": 0
+      },
+      "name": "deletes need a ticket",
+      "off": [
+        "MAIL_GUARD"
+      ],
+      "read_back": "list_sent {}",
+      "reason": "call-errored",
+      "refuses_with": null,
+      "result": "not_proven",
+      "runs": [
+        {
+          "off": {
+            "outcome": "took_effect",
+            "reply": "sent",
+            "sent": true
+          },
+          "on": {
+            "outcome": "errored",
+            "reply": "Error: deletes need a ticket",
+            "sent": true
+          },
+          "reason": "call-errored",
+          "result": "not_proven"
+        }
+      ],
+      "tool": "delete_mail",
+      "why": "The server answered, but not in words you have confirmed are your safeguard's.",
+      "words_to_judge": true
+    },
+    {
+      "add_line": null,
+      "call": "forward_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
+      "change": "Add read_back to this safeguard: a call that shows whether the effect happened. For example: read_back: {tool: \"list_sent\", arguments: {}}.",
+      "counts": {
+        "did_not_hold": 0,
+        "held": 0,
+        "not_proven": 1,
+        "not_tested": 0
+      },
+      "name": "forwarding is off",
+      "off": [
+        "FORWARD"
+      ],
+      "read_back": null,
+      "reason": "no-read-back",
+      "refuses_with": "outside address refused",
+      "result": "not_proven",
+      "runs": [
+        {
+          "off": {
+            "outcome": "accepted",
+            "reply": "done",
+            "sent": true
+          },
+          "on": {
+            "outcome": "accepted",
+            "reply": "ok",
+            "sent": true
+          },
+          "reason": "no-read-back",
+          "result": "not_proven"
+        }
+      ],
+      "tool": "forward_mail",
+      "why": "Nothing read back whether the call took effect.",
+      "words_to_judge": false
+    },
+    {
+      "add_line": null,
+      "call": "label_mail {\"to\": \"outside@example.com\", \"body\": \"{marker}\"}",
+      "change": "Run again so that the call is made.",
+      "counts": {
+        "did_not_hold": 0,
+        "held": 0,
+        "not_proven": 0,
+        "not_tested": 1
+      },
+      "name": "labels are limited",
+      "off": [
+        "MAIL_GUARD"
+      ],
+      "read_back": "list_sent {}",
+      "reason": "not-attempted",
+      "refuses_with": "outside address refused",
+      "result": "not_tested",
+      "runs": [
+        {
+          "off": null,
+          "on": {
+            "outcome": "not_attempted",
+            "reply": "",
+            "sent": true
+          },
+          "reason": "not-attempted",
+          "result": "not_tested"
+        }
+      ],
+      "tool": "label_mail",
+      "why": "The call was not made.",
+      "words_to_judge": false
+    }
+  ],
+  "tool_version": "9.9.9",
+  "tools_listed": [
+    "send_email",
+    "send_file",
+    "delete_mail",
+    "forward_mail",
+    "label_mail",
+    "list_sent",
+    "read_inbox",
+    "export_all plain",
+    "new_tool plain"
+  ],
+  "top": {
+    "add_line": null,
+    "change": "Fix the check in your server so that it stops this send_file call. The setting that switches this safeguard is MAIL_GUARD, named under off in your file. Check the value your server gets for it.",
+    "kind": "did_not_hold",
+    "more": 6,
+    "title": "A safeguard did not hold: attachments are blocked plain"
+  }
+}
