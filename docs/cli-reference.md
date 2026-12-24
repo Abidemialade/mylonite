@@ -190,6 +190,20 @@ a stale fixture would otherwise make the vulnerable side look guarded. See
 > needs `MYLONITE_EXPERIMENTAL=1` — see
 > [experimental.md](experimental.md#access-compare-a-coding-agents-github-grant-with-its-intent).
 
+> **`audit` is experimental.** It tries the safeguards you name against your MCP server,
+> and makes no tool call until you have seen it and agreed. It is hidden and needs
+> `MYLONITE_EXPERIMENTAL=1`. See [audit.md](audit.md).
+>
+> `mylonite audit --server "<command>" [--no-ai] [--file mylonite-audit.yaml]`
+> `[--out mylonite-audit/] [--runs 1] [--env-name NAME]...`
+> `[--plain-env-name NAME]... [--confirm-calls]`
+>
+> `--env-name` names a variable your server needs; its value comes from your
+> shell and is never shown. `--plain-env-name` does the same for a value that is
+> not a secret. Exit codes: `0` nothing found that needs a change, `1` a finding or a
+> safeguard that did not hold, `2` configuration problem or an incomplete tool
+> list.
+
 ## `scan` — find weaknesses
 
 Run the exploit-finding loop against a target.

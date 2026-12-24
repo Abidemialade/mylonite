@@ -1,6 +1,6 @@
 # Experimental commands
 
-`check`, `ablate` and `access` are hidden — they don't show up in the top-level help
+`check`, `ablate`, `access` and `audit` are hidden — they don't show up in the top-level help
 listing — and none of them runs unless you set `MYLONITE_EXPERIMENTAL=1`.
 Without it, each exits with a one-line message telling you to set the
 variable. They may change shape or be removed in a later release — don't
@@ -173,3 +173,9 @@ covered by a role or team needs membership data this version does not read. Fine
 tokens, classic branch protection, required review, approval for destructive
 actions and what the agent did in real runs are not checked in this version;
 the report lists each one.
+
+## `audit`: try your agent's safeguards
+
+`audit` calls your MCP server's tools with each safeguard you name on and off,
+and reports what held. It prints every call and makes none until you agree. See
+[Audit an agent's safeguards](audit.md).

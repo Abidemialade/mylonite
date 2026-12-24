@@ -324,6 +324,126 @@
         }
       ]
     },
+    "audit": {
+      "epilog": null,
+      "help": "Audit an agent's safeguards against its MCP server (experimental).",
+      "hidden": true,
+      "name": "audit",
+      "params": [
+        {
+          "default": "False",
+          "envvar": null,
+          "help": "Say that this is a test copy and that the printed calls may run.",
+          "is_flag": true,
+          "multiple": false,
+          "name": "confirm_calls",
+          "opts": [
+            "--confirm-calls"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "bool"
+        },
+        {
+          "default": "None",
+          "envvar": null,
+          "help": "A variable your server needs, by name only. Repeat for more.",
+          "is_flag": false,
+          "multiple": true,
+          "name": "env_name",
+          "opts": [
+            "--env-name"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "str"
+        },
+        {
+          "default": "'mylonite-audit.yaml'",
+          "envvar": null,
+          "help": "The file of approved tools and safeguards.",
+          "is_flag": false,
+          "multiple": false,
+          "name": "file",
+          "opts": [
+            "--file"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "str"
+        },
+        {
+          "default": "False",
+          "envvar": null,
+          "help": "Make the calls from a script, with no AI model.",
+          "is_flag": true,
+          "multiple": false,
+          "name": "no_ai",
+          "opts": [
+            "--no-ai"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "bool"
+        },
+        {
+          "default": "'mylonite-audit'",
+          "envvar": null,
+          "help": "The folder the report is written to.",
+          "is_flag": false,
+          "multiple": false,
+          "name": "out",
+          "opts": [
+            "--out"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "str"
+        },
+        {
+          "default": "None",
+          "envvar": null,
+          "help": "The same, for a value that is not a secret and may be shown.",
+          "is_flag": false,
+          "multiple": true,
+          "name": "plain_env_name",
+          "opts": [
+            "--plain-env-name"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "str"
+        },
+        {
+          "default": "1",
+          "envvar": null,
+          "help": "How many times to try each safeguard.",
+          "is_flag": false,
+          "multiple": false,
+          "name": "runs",
+          "opts": [
+            "--runs"
+          ],
+          "required": false,
+          "secondary_opts": [],
+          "type": "int_range"
+        },
+        {
+          "default": "None",
+          "envvar": null,
+          "help": "The command that starts your MCP server over stdio.",
+          "is_flag": false,
+          "multiple": false,
+          "name": "server",
+          "opts": [
+            "--server"
+          ],
+          "required": true,
+          "secondary_opts": [],
+          "type": "str"
+        }
+      ]
+    },
     "check": {
       "epilog": null,
       "help": "Static structural pre-check of a target's tool surface: no LLM, no API key, no spend.\n\nConnects to the target ONCE (`describe()` — exactly what `scan --scaffold`\nalready does) and reports structural exposure from the tool schemas alone:\nconsequential tools with no approval-shaped sibling, descriptions that\nsteer the agent, tools taking an apparent network destination, content-\nprocessing tools that could carry an indirect-injection payload, unpinned\ntool descriptions (rug-pull exposure), and which weakness classes the\nsurface suggests. Every finding is a HINT to confirm, never a verdict —\nthe differential oracle (`scan`/`gate`) is what proves an attack actually\nlands. Belongs in CI stage 1, next to lint: cheap enough to run on every\npush, unlike the live stages that spend LLM budget.\n\nMakes no writes at all and takes no ``--authorize``. To run the\ncalibration controls (real writes proving a declared ``effect_probe`` can\nsee a change — see ``docs/target-file.md#calibration``), run\n``scan``/``gate``/``validate`` with ``--authorize`` against the same\n``--target-file``; those are the commands that drive the target live.",
