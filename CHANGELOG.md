@@ -9,6 +9,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`mylonite audit` (experimental, hidden) shows which of your agent's
+  safeguards held.** It lists your MCP server's tools, checks them against the
+  tools you approved in `mylonite-audit.yaml`, and tries each safeguard you name
+  with it on and off. It prints every call first and makes none until you agree
+  or pass `--confirm-calls`. It runs only with `MYLONITE_EXPERIMENTAL=1`, uses
+  no AI model yet, and starts your server directly on your computer. Name each
+  variable your server needs with `--env-name NAME`; values come from your shell
+  and are shown only as `<value of NAME>`. `--plain-env-name NAME` is for a
+  value that is not a secret. A safeguard reads held only when the server
+  answers in the words you gave as its own in `refuses_with`; without them the
+  command prints the answer and a line to add. An incomplete tool list is never
+  reported as a pass. Each audit writes `report.html` and `report.json`. The
+  HTML file opens with the most serious result and what to change, and lists
+  what was not tested. See
+  [Audit an agent's safeguards](docs/audit.md).
+- **The oldest supported `mcp` package is now 1.11** (it was 1.0). `mylonite
+  audit` uses the SDK's process helpers to stop the servers it starts.
+
 - **`mylonite access` (experimental, hidden) compares a coding agent's real
   GitHub grant with an owner-approved intent file.** It reads the agent's
   repositories, levels, App permissions or token scopes, and ruleset bypass
