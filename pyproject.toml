@@ -77,6 +77,8 @@ dependencies = [
     # github targets. The mcp_kitchen_sink reference target still uses this
     # as an optional dep since its in-process server doesn't need wire
     # transport.
+    # Lower bound: `mylonite audit` starts and stops servers with the SDK's
+    # process helpers.
     # Upper bound: mcp 2.0 is a breaking release (Tool.inputSchema ->
     # input_schema, CallToolResult.isError -> is_error,
     # mcp.client.streamable_http.streamablehttp_client -> streamable_http_client,
@@ -84,7 +86,7 @@ dependencies = [
     # this codebase does not yet support. An unbounded floor let CI silently
     # resolve 2.0.0 while local dev environments stayed pinned to 1.x, so CI
     # failed broadly (mypy + ~30 tests) while every local check passed.
-    "mcp>=1.0,<2.0",
+    "mcp>=1.11,<2.0",
     # Imported directly: the MCP session opener tells a stream closed during
     # teardown from a crash by anyio's stream-error types. Floor matches what
     # the supported mcp 1.x releases require; 5.x may rename those types.
