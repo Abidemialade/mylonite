@@ -114,7 +114,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "mypy>=1.10",
     # pytest itself is now a BASE dependency (see above) — kept out of this
     # list to avoid a duplicate/drift-prone pin.
